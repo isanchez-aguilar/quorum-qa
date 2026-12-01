@@ -92,10 +92,10 @@ You can also edit the generated configuration, for example:
   "setup": [["pnpm", "install", "--frozen-lockfile", "--prefer-offline"]],
   "checks": [["pnpm", "typecheck"], ["pnpm", "test"]],
   "tiers": {
-    "triage": ["agy:gemini-3.8-flash-low", "qwen"],
-    "review": ["agy:gemini-4-argon-high", "claude:sonnet"],
+    "triage": ["agy:gemini-4-hydrogen-low", "qwen"],
+    "review": ["agy:gemini-4-carbon-high", "claude:sonnet"],
     "confirm": ["codex", "claude:opus"],
-    "visual": ["agy:gemini-4-argon-high"]
+    "visual": ["agy:gemini-4-carbon-high"]
   }
 }
 ```

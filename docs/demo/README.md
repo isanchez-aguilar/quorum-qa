@@ -1,3 +1,5 @@
+> This recording uses historical model ids. Current defaults use Gemini 4 Hydrogen low for triage and Carbon high for review/visual.
+
 # The README demo
 
 `quorum-demo.svg` is an animated SVG built from a real run of `quorum-qa` 0.1.1, not from mocked output.
