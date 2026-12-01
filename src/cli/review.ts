@@ -11,7 +11,7 @@ import { createExecutionPlan, formatDryRun, runCascade, type CascadeResult } fro
 import { runDeterministicChecks } from '../checks/index.js';
 import { checksRunTests, hasTestScript, UNTESTED_CHECKS_FIX, UNTESTED_CHECKS_MESSAGE } from '../checks/test-coverage.js';
 import { resolveAuthorFamily, validateConfig } from '../config/index.js';
-import { buildReviewContext } from '../context/index.js';
+import { buildReviewContext, buildReviewDiff } from '../context/index.js';
 import { assertNoLinks, buildContractContext, loadCopy } from '../context/contract.js';
 import { buildBughuntContext } from '../context/bughunt.js';
 import { selectContextProvider, type ContextProvider } from '../context/providers.js';
@@ -235,7 +235,10 @@ export async function review(flags: ParsedFlags, io: CliIo, dependencies: Review
   const suppressionNotes = flags.trustHeadConfig ? [] : await suppressionChanges(trustBase, head, root, runner);
   if (flags.author) config.author = flags.author;
   if (config.author) context.authorFamily = resolveAuthorFamily(config.author);
-  if (config.includeSnapshots) context.includeSnapshots = true;
+  if (config.includeSnapshots) {
+    // Trusted configuration is resolved from the context's merge base.
+    Object.assign(context, await buildReviewDiff(`${context.baseCommit}..${context.headCommit}`, root, runner, true));
+  }
   for (const [flag, property] of [['spec', 'specContent'], ['inventory', 'inventoryContent'], ['rules', 'rulesContent']] as const) {
     if (flags[flag] && !(mode === 'general' && flag === 'spec')) {
       const file = path.resolve(root, flags[flag]);

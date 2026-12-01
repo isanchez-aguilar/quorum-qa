@@ -150,7 +150,7 @@ above 12 on stderr, and Markdown/JSON reports include the resolved number and
 whether it was automatic. `--no-cache` does not affect scaling. Time limits,
 the confirmation reserve and provider quota-floor skipping are unchanged.
 
-Generated test snapshots (`*.snap` and anything under `__snapshots__/`) are excluded from text review by default, listed under "Generated snapshots" in the coverage section, the warnings and the SARIF notifications, and do not make a run incomplete. Set `includeSnapshots: true` in the trusted config to review them like any other file.
+Generated test snapshots (`*.snap` and anything under `__snapshots__/`) are excluded from text review by default, listed under "Generated snapshots" in the coverage section, the warnings and the SARIF notifications, and do not make a run incomplete. They are excluded before the raw diff's 512 KiB cap, preserving that budget for source files. Set `includeSnapshots: true` in the trusted config to review them like any other file; their bytes then count toward the cap.
 
 `context.provider` defaults to `"git"`; set it to `"codegraph"` to add bounded, possibly stale symbol/caller context from an existing `.codegraph/` index and a shell-free CodeGraph executable on PATH (Quorum never creates or updates the index and falls back to git when unavailable).
 

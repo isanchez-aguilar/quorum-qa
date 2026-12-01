@@ -40,11 +40,12 @@ export async function mergeBase(base: string, head: string, cwd: string, runner:
   return (await output(['merge-base', base, head], cwd, runner)).trim();
 }
 
-export async function diffRange(range: string, cwd: string, runner: CommandRunner): Promise<string> {
+export async function diffRange(range: string, cwd: string, runner: CommandRunner, includeSnapshots = true): Promise<string> {
   validateRef(range);
   await requireWorktreeRoot(cwd, runner);
   try {
-    return await output(['diff', ...DIFF_OPTIONS, '--unified=3', range, '--'], cwd, runner);
+    const excludes = includeSnapshots ? [] : [':(exclude,glob)**/*.snap', ':(exclude,glob)**/__snapshots__/**'];
+    return await output(['diff', ...DIFF_OPTIONS, '--unified=3', range, '--', ...excludes], cwd, runner);
   } catch (error) {
     if (error instanceof CommandOutputLimitError && error.exitCode === 0) {
       return error.stdout + '\n[Quorum: command output truncated]\n';

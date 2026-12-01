@@ -211,7 +211,11 @@ export function reviewChunks(context: ReviewContext): { chunks: ReviewChunk[]; n
     }
   }
   flush();
-  for (const file of context.touchedFiles) if (!seen.has(file)) skipped.add(file);
+  for (const file of context.touchedFiles) {
+    if (!context.includeSnapshots && isGeneratedSnapshot(file)) {
+      if (!generatedFiles.includes(file)) generatedFiles.push(file);
+    } else if (!seen.has(file)) skipped.add(file);
+  }
   return { chunks, notes: [...notes], skippedFiles: [...skipped], truncatedHunks, binaryFiles, generatedFiles };
 }
 
