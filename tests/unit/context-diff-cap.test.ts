@@ -11,7 +11,7 @@ it.each([false, true])('preserves the exact byte boundary (includeSnapshots=%s)'
   vi.mocked(diffRange).mockResolvedValueOnce(raw);
   const result = await buildReviewDiff('base..head', '.', runner, includeSnapshots);
   expect(result).toEqual({ diff: raw, diffTruncated: false, includeSnapshots });
-  expect(diffRange).toHaveBeenLastCalledWith('base..head', '.', runner, includeSnapshots);
+  expect(diffRange).toHaveBeenLastCalledWith('base..head', '.', runner, includeSnapshots, []);
 });
 
 it('reserves the marker bytes without splitting UTF-8 when the selected diff exceeds the cap', async () => {

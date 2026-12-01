@@ -3,6 +3,18 @@ import type { CommandRunner } from '../types/index.js';
 import { resolveCommand } from '../checks/resolver.js';
 import { CommandOutputLimitError } from '../process/runner.js';
 
+export function validatePathspecs(paths: readonly string[]): void {
+  for (const value of paths) {
+    // Validate the pattern after Git's long or short magic prefix as well.
+    const pattern = value.replace(/^:\([^)]*\)/, '').replace(/^:[/!^]+:?/, '');
+    if (!pattern.trim() || /[\x00-\x1f\x7f]/.test(value)
+      || /^[\\/]/.test(pattern) || /^[a-zA-Z]:/.test(pattern)
+      || pattern.split(/[\\/]/).includes('..') || value === ':') {
+      throw new Error(`Invalid pathspec: ${value}; use a non-empty repository-relative path without '..'.`);
+    }
+  }
+}
+
 export function validateRef(ref: string, allowRange = true): void {
   const name = (part: string) => /^[a-zA-Z0-9_][a-zA-Z0-9_./-]*$/.test(part)
     && !part.includes('..') && !part.includes('//') && !part.endsWith('.')
@@ -40,12 +52,13 @@ export async function mergeBase(base: string, head: string, cwd: string, runner:
   return (await output(['merge-base', base, head], cwd, runner)).trim();
 }
 
-export async function diffRange(range: string, cwd: string, runner: CommandRunner, includeSnapshots = true): Promise<string> {
+export async function diffRange(range: string, cwd: string, runner: CommandRunner, includeSnapshots = true, paths: string[] = []): Promise<string> {
   validateRef(range);
+  validatePathspecs(paths);
   await requireWorktreeRoot(cwd, runner);
   try {
-    const excludes = includeSnapshots ? [] : [':(exclude,glob)**/*.snap', ':(exclude,glob)**/__snapshots__/**'];
-    return await output(['diff', ...DIFF_OPTIONS, '--unified=3', range, '--', ...excludes], cwd, runner);
+    const excludes = includeSnapshots ? [] : [':(exclude,glob)**/*.snap', ':(exclude,glob)**/__snapshots__/**', ':(exclude,glob)**/meta/*_snapshot.json', ':(exclude,glob)**/meta/_journal.json'];
+    return await output(['diff', ...DIFF_OPTIONS, '--unified=3', range, '--', ...paths, ...excludes], cwd, runner);
   } catch (error) {
     if (error instanceof CommandOutputLimitError && error.exitCode === 0) {
       return error.stdout + '\n[Quorum: command output truncated]\n';
@@ -54,10 +67,11 @@ export async function diffRange(range: string, cwd: string, runner: CommandRunne
   }
 }
 
-export async function changedFiles(range: string, cwd: string, runner: CommandRunner): Promise<Array<{ status: string; path: string }>> {
+export async function changedFiles(range: string, cwd: string, runner: CommandRunner, paths: string[] = []): Promise<Array<{ status: string; path: string }>> {
   validateRef(range);
+  validatePathspecs(paths);
   await requireWorktreeRoot(cwd, runner);
-  const text = await output(['diff', ...DIFF_OPTIONS, '--name-status', '-z', range, '--'], cwd, runner);
+  const text = await output(['diff', ...DIFF_OPTIONS, '--name-status', '-z', range, '--', ...paths], cwd, runner);
   const fields = text.split('\0');
   fields.pop();
   if (fields.length % 2) throw new Error('Incomplete git changed-files output');
