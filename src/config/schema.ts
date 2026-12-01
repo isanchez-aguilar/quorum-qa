@@ -48,10 +48,10 @@ export function defaultConfig(): Required<Omit<QuorumConfig, 'checks' | 'setup' 
     context: { provider: 'git' },
     base: 'origin/main',
     tiers: {
-      triage: ['agy:gemini-3.8-flash-low', 'qwen', 'agy:gpt-oss-120b-medium'],
-      review: ['agy:gemini-4-argon-high', 'claude:sonnet'],
+      triage: ['agy:gemini-4-hydrogen-low', 'qwen'],
+      review: ['agy:gemini-4-carbon-high', 'claude:sonnet'],
       confirm: ['codex', 'agy:claude-opus-5-5-high', 'claude:opus'],
-      visual: ['agy:gemini-4-argon-high'],
+      visual: ['agy:gemini-4-carbon-high'],
     },
     escalate: { focus: ['money', 'auth', 'permissions'], belowConfidence: 0.7, confirmImportant: true, sensitiveSecondPass: true },
     budget: { concurrency: 3, sequentialChecks: false, checkTimeoutSeconds: 120, maxCalls: 12, maxCallsExplicit: false, maxMinutes: 20, maxCallSeconds: 300, quotaFloorPercent: 15 },

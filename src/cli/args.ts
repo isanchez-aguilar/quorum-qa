@@ -1,3 +1,4 @@
+import { validatePathspecs } from '../context/git.js';
 export class UsageError extends Error {
   constructor(message: string) {
     super(message);
@@ -22,6 +23,7 @@ export interface ParsedFlags {
   min?: number;
   days?: number;
   diff?: string;
+  paths?: string[];
   spec?: string;
   inventory?: string;
   images?: string;
@@ -56,7 +58,7 @@ export interface ParsedArgs {
 }
 
 type BooleanFlag = 'force' | 'verbose' | 'sequentialChecks' | 'visual' | 'strictFlows' | 'mutation' | 'help' | 'version' | 'dryRun' | 'reproduce' | 'noHostPrompt' | 'allowUnproven' | 'probe' | 'json' | 'noCache' | 'noChecks' | 'trustHeadConfig' | 'deterministicOnly' | 'allowApiChange';
-type ValueFlag = 'from' | 'finding' | 'reason' | 'expires' | 'mode' | 'radius' | 'min' | 'days' | 'diff' | 'spec' | 'inventory' | 'images' | 'rules' | 'copy' | 'author' | 'since' | 'out' | 'sarif' | 'format';
+type ValueFlag = 'paths' | 'from' | 'finding' | 'reason' | 'expires' | 'mode' | 'radius' | 'min' | 'days' | 'diff' | 'spec' | 'inventory' | 'images' | 'rules' | 'copy' | 'author' | 'since' | 'out' | 'sarif' | 'format';
 
 const BOOLEAN_FLAGS: Record<string, BooleanFlag> = {
   force: 'force',
@@ -88,6 +90,7 @@ const VALUE_FLAGS: Record<string, ValueFlag> = {
   radius: 'radius',
   mode: 'mode',
   diff: 'diff',
+  paths: 'paths',
   spec: 'spec',
   inventory: 'inventory',
   images: 'images',
@@ -136,7 +139,7 @@ export function parseArgs(argv: string[]): ParsedArgs {
 
     if (has(VALUE_FLAGS, name)) {
       const key = VALUE_FLAGS[name] as ValueFlag;
-      if (flags[key] !== undefined) {
+      if (key !== 'paths' && flags[key] !== undefined) {
         throw new UsageError(`Option --${name} was given more than once.`);
       }
       let value = inlineValue;
@@ -151,7 +154,10 @@ export function parseArgs(argv: string[]): ParsedArgs {
       if (value === '') {
         throw new UsageError(`Option --${name} needs a non-empty value.`);
       }
-      if (key === 'mode') {
+      if (key === 'paths') {
+        try { validatePathspecs([value]); } catch (error) { throw new UsageError((error as Error).message); }
+        (flags.paths ??= []).push(value);
+      } else if (key === 'mode') {
         if (!(REVIEW_MODES as readonly string[]).includes(value)) {
           throw new UsageError(
             `Unknown mode "${value}". Allowed modes: ${REVIEW_MODES.join(', ')}.`,

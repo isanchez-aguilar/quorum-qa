@@ -84,7 +84,11 @@ export class AgyProvider extends ProviderCommands implements ProviderAdapter {
         const diagnostic = result.stderr + '\n' + (record(envelope) ? JSON.stringify([envelope.status, envelope.error]) : '');
         if (quotaLanguage(diagnostic)) throw new ProviderError('quota', 'agy quota exhausted or rate limited');
       }
-      if (result.exitCode !== 0) throw new ProviderError('unavailable', `agy exited with ${result.exitCode}`);
+      if (result.exitCode !== 0) {
+        const error = record(envelope) ? envelope.error : undefined;
+        const detail = typeof error === 'string' ? error : record(error) && typeof error.message === 'string' ? error.message : '';
+        throw new ProviderError('unavailable', `agy exited with ${result.exitCode}${detail.trim() ? `: ${detail.trim()}` : ''}`);
+      }
       if (!record(envelope) || envelope.status !== 'SUCCESS') throw new ProviderError('unavailable', 'agy did not return a SUCCESS response');
       const rawOutput = validStructuredOutput(envelope.structured_output, purpose)
         ? JSON.stringify(envelope.structured_output) : envelope.response;
