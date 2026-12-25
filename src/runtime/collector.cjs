@@ -31,9 +31,14 @@ function inspectBody() {
 function inspectLayout() {
   const problems = new Set();
   const root = document.documentElement;
-  if (root.scrollWidth > root.clientWidth + 1) problems.add('the page scrolls sideways');
+  if (!document.body) return [];
+  // The page's own overflow can sit on either element; hidden there, nothing scrolls.
+  const pageHides = axis => [root, document.body].some(element => ['hidden', 'clip'].includes(getComputedStyle(element)[axis]));
+  if (root.scrollWidth > root.clientWidth + 1 && !pageHides('overflowX')) problems.add('the page scrolls sideways');
   const shown = element => {
     const style = getComputedStyle(element); const box = element.getBoundingClientRect();
+    // An invisible ancestor hides its children without changing their own opacity.
+    if (element.checkVisibility && !element.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
     // A 1px box is text for screen readers only.
     return style.visibility === 'visible' && Number(style.opacity) !== 0 && box.width > 1 && box.height > 1;
   };
@@ -44,18 +49,24 @@ function inspectLayout() {
     const text = node.nodeValue || ''; const element = node.parentElement;
     if (!element || !text.trim() || element.closest('script, style, noscript, option, pre, code') || !shown(element)) continue;
     range.selectNodeContents(node);
-    if (lines(range) > 1) for (const token of text.matchAll(/\S+/g)) {
+    // With automatic hyphens the browser may split a word on purpose.
+    if (lines(range) > 1 && getComputedStyle(element).hyphens !== 'auto') for (const token of text.matchAll(/\S+/g)) {
       // Emails, links and codes may break anywhere; words may not.
       if (/[@/_\d]|\w\.\w/.test(token[0])) continue;
       for (const word of token[0].matchAll(/[\p{L}\p{M}]{3,}/gu)) {
-        // Scripts written without spaces break between any two characters.
-        if (/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u.test(word[0])) continue;
+        // Scripts written without spaces, and Korean, break between any two characters.
+        if (/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u.test(word[0])) continue;
         range.setStart(node, token.index + word.index); range.setEnd(node, token.index + word.index + word[0].length);
         if (lines(range) > 1) problems.add('the word "' + word[0].slice(0, 40) + '" is split across lines');
       }
     }
-    const style = getComputedStyle(element);
-    if (['hidden', 'clip'].includes(style.overflowX) && style.textOverflow !== 'ellipsis' && element.scrollWidth > element.clientWidth + 1) {
+    // The box that clips may hold the text in a span or a link. Text wholly outside it is hidden on purpose.
+    let holder = element;
+    while (getComputedStyle(holder).display === 'inline' && holder.parentElement) holder = holder.parentElement;
+    const style = getComputedStyle(holder); const clip = holder.getBoundingClientRect();
+    range.selectNodeContents(node); const ink = range.getBoundingClientRect();
+    if (['hidden', 'clip'].includes(style.overflowX) && style.textOverflow !== 'ellipsis' && ink.left < clip.right && ink.right > clip.left
+      && (ink.right > clip.right + 1 || ink.left < clip.left - 1)) {
       problems.add('the text "' + text.trim().slice(0, 40) + '" is cut off');
     }
   }
@@ -63,6 +74,7 @@ function inspectLayout() {
   for (const heading of document.querySelectorAll('h1, h2, h3, h4, h5, h6, [role="heading"]')) {
     if (!shown(heading)) continue;
     for (const element of [heading, ...heading.querySelectorAll('*')]) {
+      if (!shown(element)) continue;
       const style = getComputedStyle(element);
       const oneLine = style.textOverflow === 'ellipsis' && ['hidden', 'clip'].includes(style.overflowX) && element.scrollWidth > element.clientWidth + 1;
       const clamped = !['none', ''].includes(style.webkitLineClamp || '') && ['hidden', 'clip'].includes(style.overflowY) && element.scrollHeight > element.clientHeight + 1;
@@ -72,19 +84,21 @@ function inspectLayout() {
   // A list that scrolls under a fixed header gets what the header leaves. When the page
   // itself cannot scroll and that is a sliver, nothing in the list can be reached.
   // Content past the end of a page that hides its overflow cannot be scrolled to either.
-  const pageScrolls = root.scrollHeight > root.clientHeight + 1
-    && [root, document.body].every(element => !['hidden', 'clip'].includes(getComputedStyle(element).overflowY));
+  const pageScrolls = root.scrollHeight > root.clientHeight + 1 && !pageHides('overflowY');
   if (!pageScrolls) for (const list of document.querySelectorAll('body *')) {
     if (list.closest('pre, textarea, select, [aria-hidden="true"], [role="listbox"], [role="menu"]')) continue;
     const style = getComputedStyle(list);
     if (!['auto', 'scroll'].includes(style.overflowY) || style.visibility !== 'visible' || Number(style.opacity) === 0) continue;
+    if (list.checkVisibility && !list.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+    // A closed accordion is meant to have no height.
+    if (style.maxHeight === '0px' || /^0(px)?$/.test(list.style?.height ?? '')) continue;
     if (list.clientWidth >= root.clientWidth * 0.6 && list.clientHeight < 96 && list.scrollHeight >= Math.max(192, list.clientHeight * 3)) {
       problems.add('the list "' + (list.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 40) + '" has almost no room to scroll');
     }
   }
   // Near misses: most of a stack shares a left edge and one block sits 1.5-8px off it.
   // A deliberate indent is larger; centred blocks have equal margins.
-  for (const stack of document.querySelectorAll('main, main *, [role="main"] *')) {
+  for (const stack of document.querySelectorAll('main, main *, [role="main"], [role="main"] *')) {
     if (stack.children.length < 3) continue;
     const boxes = [...stack.children].filter(child => shown(child) && !['fixed', 'absolute'].includes(getComputedStyle(child).position))
       .map(child => ({ child, box: child.getBoundingClientRect() }));
@@ -93,6 +107,9 @@ function inspectLayout() {
     for (const { box } of boxes) { const left = Math.round(box.left); edges.set(left, (edges.get(left) || 0) + 1); }
     const [edge, count] = [...edges].sort((a, b) => b[1] - a[1])[0];
     if (count * 2 <= boxes.length) continue;
+    // Blocks that end together are aligned to the right, whatever their left edges do.
+    if (boxes.every(({ box }) => Math.abs(box.right - boxes[0].box.right) <= 1) && boxes.some(({ box }) => Math.abs(box.width - boxes[0].box.width) > 1)
+      && ['flex-end', 'end', 'right'].includes(getComputedStyle(stack).alignItems)) continue;
     const outer = stack.getBoundingClientRect();
     for (const { child, box } of boxes) {
       const off = Math.abs(box.left - edge);
@@ -237,7 +254,10 @@ async function run({ playwright, plan, now = Date.now }) {
             catch { note('cap: layout sizes not measured'); }
             finally {
               measuring = false; clearTimeout(timer);
-              try { await page.setViewportSize(VIEWPORT); } catch { note('cap: layout sizes not measured'); }
+              let restore;
+              try { await Promise.race([page.setViewportSize(VIEWPORT), new Promise((_, reject) => { restore = setTimeout(() => reject(timeout()), 1000); })]); }
+              catch { note('cap: layout sizes not measured'); }
+              finally { clearTimeout(restore); }
               deadline += Math.max(0, Math.min(budget, now() - started));
             }
           }

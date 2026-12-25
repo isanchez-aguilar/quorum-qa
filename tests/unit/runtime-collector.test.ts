@@ -285,6 +285,31 @@ it('says when problems were left out or a size could not be measured', async () 
   expect(broken.runs[0]!.notes).toContain('cap: layout sizes not measured');
   expect(broken.runs[0]!.completed).toBe(true);
 });
+it('does not call a page sideways when it hides that overflow, and survives a document with no body', () => {
+  const { inspectLayout } = createRequire(import.meta.url)('../../src/runtime/collector.cjs') as { inspectLayout: () => string[] };
+  const found = (body: object | null) => {
+    vi.stubGlobal('document', {
+      documentElement: { scrollWidth: 900, clientWidth: 320, clientHeight: 568, scrollHeight: 568, style: {} }, body, createRange: () => ({}),
+      createTreeWalker: () => ({ nextNode: () => null }), querySelectorAll: () => [],
+    });
+    vi.stubGlobal('getComputedStyle', (element: { style: object }) => element.style);
+    return inspectLayout();
+  };
+  try {
+    expect(found({ style: {} })).toEqual(['the page scrolls sideways']);
+    expect(found({ style: { overflowX: 'hidden' } })).toEqual([]);
+    expect(found(null)).toEqual([]);
+  } finally { vi.unstubAllGlobals(); }
+});
+it('goes on when the page never gets its own size back', async () => {
+  const pw = fake(page => {
+    page.setViewportSize = vi.fn((size: { width: number }) => size.width === 1280 ? new Promise(() => {}) : Promise.resolve());
+    page.evaluate.mockImplementation(async (fn: Function) => fn.name === 'inspectLayout' ? [] : { blank: false, snippets: [] });
+  });
+  const value = await run({ playwright: pw, plan: layoutPlan() });
+  expect(value.runs[0]!.notes).toContain('cap: layout sizes not measured');
+  expect(value.runs[0]!.completed).toBe(true);
+});
 it('reports a list squeezed by what is fixed above it, not a roomy one or a page that scrolls', () => {
   const { inspectLayout } = createRequire(import.meta.url)('../../src/runtime/collector.cjs') as { inspectLayout: () => string[] };
   const list = (textContent: string, sizes: Record<string, number>, style: Record<string, string> = {}, inside = false) => ({
@@ -306,6 +331,7 @@ it('reports a list squeezed by what is fixed above it, not a roomy one or a page
     expect(found([
       list('roomy', { clientHeight: 300 }), list('short', { scrollHeight: 100 }), list('narrow', { clientWidth: 100 }),
       list('collapsed', {}, { overflowY: 'hidden' }), list('hidden', {}, { visibility: 'hidden' }), list('menu', {}, {}, true),
+      list('closed accordion', {}, { maxHeight: '0px' }), list('closed by script', {}, { height: '0px' }),
     ])).toEqual([]);
     expect(found([list('the page scrolls to it', {})], 1200)).toEqual([]);
     expect(found([list('the page hides it', {})], 1200, 'hidden')).toHaveLength(1);

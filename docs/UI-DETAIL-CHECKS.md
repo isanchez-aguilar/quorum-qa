@@ -473,17 +473,17 @@ exist. Each should become a gate.
 - **Check:** T1: use the tree for boxes, never as proof that text is visible.
   T2: crop every title at the narrowest widths and read the pixels.
 
-### V-16 A layout fix was closed on unit tests
-- **Gap:** removing a wrapper from a calendar kept every test and the snapshot
-  green, while on a phone it moved the dates to other weekdays.
-- **Check:** T1: a layout fix is done when the screen is rendered again at the size
-  that failed and at a common one. Component tests have no layout engine.
-
 ### V-15 A screen measured nothing
 - **Gap:** one screen of a sweep reported 0 texts because it had not loaded, in a
   list where every other line looked the same.
 - **Check:** T0: fail, or report "not measured", for each screen below a minimum
   number of elements. A total over all screens hides it.
+
+### V-16 A layout fix was closed on unit tests
+- **Gap:** removing a wrapper from a calendar kept every test and the snapshot
+  green, while on a phone it moved the dates to other weekdays.
+- **Check:** T1: a layout fix is done when the screen is rendered again at the size
+  that failed and at a common one. Component tests have no layout engine.
 
 ---
 
