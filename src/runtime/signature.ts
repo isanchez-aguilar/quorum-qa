@@ -34,6 +34,6 @@ export function signature(observation: Observation, flow: string): string | unde
   if (observation.kind === 'requestfailed' && observation.path) {
     return `requestfailed|${flow}|${normalizeMessage('http://runtime' + observation.path).replace('http://runtime', '')} ${normalizeMessage(observation.message)}`;
   }
-  const step = ['blank', 'technicalText', 'flow-failure'].includes(observation.kind) ? `${observation.step}|` : '';
+  const step = ['blank', 'technicalText', 'layout', 'flow-failure'].includes(observation.kind) ? `${observation.step}|` : '';
   return `${observation.kind}|${flow}|${step}${normalizeMessage(observation.message)}`;
 }
