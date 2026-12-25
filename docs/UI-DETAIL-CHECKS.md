@@ -267,7 +267,7 @@ rule**: add it here.
 
 ## K. Page grid and words
 
-UI-27, UI-28, UI-30 and UI-32 are automated for web apps by `runtime.layout`
+UI-27, UI-28, UI-30, UI-32 and UI-33 are automated for web apps by `runtime.layout`
 (see [REFERENCE.md](REFERENCE.md)).
 
 ### UI-27 A word is split across lines
@@ -316,6 +316,19 @@ UI-27, UI-28, UI-30 and UI-32 are automated for web apps by `runtime.layout`
 - **Pass:** the title keeps its own width and its neighbours wrap or drop their
   text. Fix it in the shared button, not in each screen: the same button had
   crushed the titles of several.
+
+### UI-33 The header leaves the list no room
+- **Symptom:** on a small phone the screen is all title, filters and totals. The
+  list below is a sliver or is not there, and scrolling does nothing. On a common
+  phone the same screen shows one row.
+- **Cause:** everything above the list is fixed and each release adds a row. The
+  list gets the leftover height, which reaches zero.
+- **Detect:** T1: at the narrowest and shortest supported size, a list whose
+  content overflows is at least 96 px tall, or the page itself scrolls. T0 in
+  native apps: list the screens whose list has siblings above it instead of a list
+  header. T2: at the smallest size, at least one row is visible or reachable.
+- **Pass:** the title and the search stay; filters, totals and actions scroll with
+  the list. An open filter panel scrolls too.
 
 ---
 

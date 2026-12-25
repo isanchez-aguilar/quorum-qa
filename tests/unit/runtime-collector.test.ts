@@ -285,6 +285,32 @@ it('says when problems were left out or a size could not be measured', async () 
   expect(broken.runs[0]!.notes).toContain('cap: layout sizes not measured');
   expect(broken.runs[0]!.completed).toBe(true);
 });
+it('reports a list squeezed by what is fixed above it, not a roomy one or a page that scrolls', () => {
+  const { inspectLayout } = createRequire(import.meta.url)('../../src/runtime/collector.cjs') as { inspectLayout: () => string[] };
+  const list = (textContent: string, sizes: Record<string, number>, style: Record<string, string> = {}, inside = false) => ({
+    textContent, style: { visibility: 'visible', opacity: '1', overflowY: 'auto', ...style },
+    clientWidth: 320, clientHeight: 0, scrollHeight: 900, closest: () => inside ? {} : null, ...sizes,
+  });
+  const found = (lists: object[], pageHeight = 568, overflowY = 'visible') => {
+    vi.stubGlobal('document', {
+      documentElement: { scrollWidth: 320, clientWidth: 320, clientHeight: 568, scrollHeight: pageHeight, style: {} }, body: { style: { overflowY } }, createRange: () => ({}),
+      createTreeWalker: () => ({ nextNode: () => null }),
+      querySelectorAll: (selector: string) => selector === 'body *' ? lists : [],
+    });
+    vi.stubGlobal('getComputedStyle', (element: { style: object }) => element.style);
+    return inspectLayout();
+  };
+  try {
+    expect(found([list('Red  apple', {}), list('Pear', { clientHeight: 60 })])).toEqual([
+      'the list "Red apple" has almost no room to scroll', 'the list "Pear" has almost no room to scroll']);
+    expect(found([
+      list('roomy', { clientHeight: 300 }), list('short', { scrollHeight: 100 }), list('narrow', { clientWidth: 100 }),
+      list('collapsed', {}, { overflowY: 'hidden' }), list('hidden', {}, { visibility: 'hidden' }), list('menu', {}, {}, true),
+    ])).toEqual([]);
+    expect(found([list('the page scrolls to it', {})], 1200)).toEqual([]);
+    expect(found([list('the page hides it', {})], 1200, 'hidden')).toHaveLength(1);
+  } finally { vi.unstubAllGlobals(); }
+});
 it('reports a heading that loses words, not one that fits or a truncated list item', () => {
   const { inspectLayout } = createRequire(import.meta.url)('../../src/runtime/collector.cjs') as { inspectLayout: () => string[] };
   const box = (textContent: string, style: Record<string, string>, sizes: Record<string, number>) => ({

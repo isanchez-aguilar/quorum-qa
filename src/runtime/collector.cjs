@@ -69,6 +69,19 @@ function inspectLayout() {
       if (oneLine || clamped) { problems.add('the heading "' + heading.textContent.trim().slice(0, 40) + '" loses part of its text'); break; }
     }
   }
+  // A list that scrolls under a fixed header gets what the header leaves. When the page
+  // itself cannot scroll and that is a sliver, nothing in the list can be reached.
+  // Content past the end of a page that hides its overflow cannot be scrolled to either.
+  const pageScrolls = root.scrollHeight > root.clientHeight + 1
+    && [root, document.body].every(element => !['hidden', 'clip'].includes(getComputedStyle(element).overflowY));
+  if (!pageScrolls) for (const list of document.querySelectorAll('body *')) {
+    if (list.closest('pre, textarea, select, [aria-hidden="true"], [role="listbox"], [role="menu"]')) continue;
+    const style = getComputedStyle(list);
+    if (!['auto', 'scroll'].includes(style.overflowY) || style.visibility !== 'visible' || Number(style.opacity) === 0) continue;
+    if (list.clientWidth >= root.clientWidth * 0.6 && list.clientHeight < 96 && list.scrollHeight >= Math.max(192, list.clientHeight * 3)) {
+      problems.add('the list "' + (list.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 40) + '" has almost no room to scroll');
+    }
+  }
   // Near misses: most of a stack shares a left edge and one block sits 1.5-8px off it.
   // A deliberate indent is larger; centred blocks have equal margins.
   for (const stack of document.querySelectorAll('main, main *, [role="main"] *')) {
