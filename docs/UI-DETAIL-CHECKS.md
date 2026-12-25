@@ -330,6 +330,23 @@ UI-27, UI-28, UI-30, UI-32 and UI-33 are automated for web apps by `runtime.layo
 - **Pass:** the title and the search stay; filters, totals and actions scroll with
   the list. An open filter panel scrolls too.
 
+### UI-34 The text of a card hugs one edge
+- **Symptom:** a one-line card has its text at the top and an empty band below.
+- **Cause:** a minimum height for touch on a flex row that may wrap. Once wrapping
+  is allowed, `align-items` centres within the line, and the line sits at the top
+  of the box.
+- **Detect:** T0: rows with `flex-wrap: wrap` and a minimum height but no
+  `align-content`. T2: at common widths, the space above and below the text of a
+  one-line card is the same.
+
+### UI-35 Short filters take a full row each
+- **Symptom:** three or four toggles with two-word labels stack as full-width bars
+  and push the content one screen down.
+- **Cause:** they are direct children of a column, which stretches them.
+- **Detect:** T2: a stack of three or more bars whose labels fill less than half of
+  their width.
+- **Pass:** toggles of one group share rows that wrap, with a full-size touch target.
+
 ---
 
 ## J. Verification gaps (not visual, found the same week)
