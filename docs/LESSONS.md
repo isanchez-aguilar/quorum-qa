@@ -23,6 +23,8 @@ These come from months of running cross-provider reviews on a real product: new 
 
 - **Hiding in the UI is not redaction.** The cheapest proof is to fetch the endpoints as the restricted role and scan the responses and exports for the field: one small script, and it found nothing the UI tests would have.
 - **A model that cannot run commands writes tests that do not run.** Expect a fix pass; verify with the suite, not with its report.
+- **The accessibility tree says what the text is, not what was drawn.** A title missing its last word passed a sweep that read the tree. Read the pixels of titles.
+- **The same defect on two screens is one defect in a shared part.** Look for the common component before fixing the second screen.
 - **A single test file may not exit** (open handles) and look hung; run it with the runner's force-exit flag.
 
 See [UI-DETAIL-CHECKS.md](UI-DETAIL-CHECKS.md) for the catalogue these became.

@@ -285,3 +285,25 @@ it('says when problems were left out or a size could not be measured', async () 
   expect(broken.runs[0]!.notes).toContain('cap: layout sizes not measured');
   expect(broken.runs[0]!.completed).toBe(true);
 });
+it('reports a heading that loses words, not one that fits or a truncated list item', () => {
+  const { inspectLayout } = createRequire(import.meta.url)('../../src/runtime/collector.cjs') as { inspectLayout: () => string[] };
+  const box = (textContent: string, style: Record<string, string>, sizes: Record<string, number>) => ({
+    textContent, style: { visibility: 'visible', opacity: '1', overflowX: 'hidden', overflowY: 'hidden', ...style },
+    scrollWidth: 90, clientWidth: 90, scrollHeight: 20, clientHeight: 20, ...sizes,
+    getBoundingClientRect: () => ({ width: 90, height: 20 }), querySelectorAll: () => [],
+  });
+  const headings = [
+    box('Point of sale', { textOverflow: 'ellipsis' }, { scrollWidth: 140 }),
+    box('Online store', { webkitLineClamp: '1' }, { scrollHeight: 40 }),
+    box('Reports', { textOverflow: 'ellipsis', webkitLineClamp: 'none' }, {}),
+  ];
+  vi.stubGlobal('document', {
+    documentElement: { scrollWidth: 360, clientWidth: 360 }, body: {}, createRange: () => ({}),
+    createTreeWalker: () => ({ nextNode: () => null }),
+    querySelectorAll: (selector: string) => selector.startsWith('h1') ? headings : [],
+  });
+  vi.stubGlobal('getComputedStyle', (element: { style: object }) => element.style);
+  try {
+    expect(inspectLayout()).toEqual(['the heading "Point of sale" loses part of its text', 'the heading "Online store" loses part of its text']);
+  } finally { vi.unstubAllGlobals(); }
+});

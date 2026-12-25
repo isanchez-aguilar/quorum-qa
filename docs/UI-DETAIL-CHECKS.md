@@ -267,7 +267,7 @@ rule**: add it here.
 
 ## K. Page grid and words
 
-UI-27, UI-28 and UI-30 are automated for web apps by `runtime.layout`
+UI-27, UI-28, UI-30 and UI-32 are automated for web apps by `runtime.layout`
 (see [REFERENCE.md](REFERENCE.md)).
 
 ### UI-27 A word is split across lines
@@ -304,6 +304,18 @@ UI-27, UI-28 and UI-30 are automated for web apps by `runtime.layout`
 - **Detect:** T2: crop the header's left edge and compare the visible glyph, not
   the box, with the title below.
 - **Pass:** a negative margin equal to the icon's inner padding.
+
+### UI-32 A heading loses a word
+- **Symptom:** "Point of sale" reads "Point of" on a small phone.
+- **Cause:** a one-line title that ends in an ellipsis, is clamped, or asks the
+  system to shrink the text until it fits. Shrinking has a floor and may round
+  badly; past it the last word disappears, sometimes with no ellipsis.
+- **Detect:** T1: at each width, no heading is wider or taller than its box.
+  T0 in native apps: list one-line headings that shrink to fit beside buttons.
+  T2: look at the drawn title (V-14).
+- **Pass:** the title keeps its own width and its neighbours wrap or drop their
+  text. Fix it in the shared button, not in each screen: the same button had
+  crushed the titles of several.
 
 ---
 
@@ -405,6 +417,18 @@ exist. Each should become a gate.
 - **Gap:** a sweep over every page was green because its selector matched nothing.
 - **Check:** T0: each probe has a fixture with the defect, which it must report,
   and a healthy twin, which it must not. Fail when a sweep measured no elements.
+
+### V-14 The accessibility tree is not what was drawn
+- **Gap:** a sweep of a native app read titles from the accessibility tree and
+  passed one that was missing its last word: the tree keeps the full string.
+- **Check:** T1: use the tree for boxes, never as proof that text is visible.
+  T2: crop every title at the narrowest widths and read the pixels.
+
+### V-15 A screen measured nothing
+- **Gap:** one screen of a sweep reported 0 texts because it had not loaded, in a
+  list where every other line looked the same.
+- **Check:** T0: fail, or report "not measured", for each screen below a minimum
+  number of elements. A total over all screens hides it.
 
 ---
 

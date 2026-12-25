@@ -59,6 +59,16 @@ function inspectLayout() {
       problems.add('the text "' + text.trim().slice(0, 40) + '" is cut off');
     }
   }
+  // An ellipsis is fine in a list; a heading that loses a word no longer names its screen.
+  for (const heading of document.querySelectorAll('h1, h2, h3, h4, h5, h6, [role="heading"]')) {
+    if (!shown(heading)) continue;
+    for (const element of [heading, ...heading.querySelectorAll('*')]) {
+      const style = getComputedStyle(element);
+      const oneLine = style.textOverflow === 'ellipsis' && ['hidden', 'clip'].includes(style.overflowX) && element.scrollWidth > element.clientWidth + 1;
+      const clamped = !['none', ''].includes(style.webkitLineClamp || '') && ['hidden', 'clip'].includes(style.overflowY) && element.scrollHeight > element.clientHeight + 1;
+      if (oneLine || clamped) { problems.add('the heading "' + heading.textContent.trim().slice(0, 40) + '" loses part of its text'); break; }
+    }
+  }
   // Near misses: most of a stack shares a left edge and one block sits 1.5-8px off it.
   // A deliberate indent is larger; centred blocks have equal margins.
   for (const stack of document.querySelectorAll('main, main *, [role="main"] *')) {
