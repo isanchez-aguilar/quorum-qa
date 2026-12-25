@@ -347,6 +347,16 @@ UI-27, UI-28, UI-30, UI-32 and UI-33 are automated for web apps by `runtime.layo
   their width.
 - **Pass:** toggles of one group share rows that wrap, with a full-size touch target.
 
+### UI-36 A fixed set is cut by a sideways scroll
+- **Symptom:** a month calendar shows Sunday to Thursday. The other two days exist,
+  one swipe away, and nothing says so.
+- **Cause:** a horizontal scroll added to keep touch targets wide on the narrowest
+  phone. Its content measures wider than planned, so it scrolls on every phone.
+- **Detect:** T1: list the sideways scrollers at each width; one that holds a week, a
+  set of steps or a total must fit. T2: count the days that can be seen.
+- **Pass:** a set people read as a whole fits the screen at every size. Sideways
+  scroll is for open-ended rows, with the next item visibly cut.
+
 ---
 
 ## J. Verification gaps (not visual, found the same week)
