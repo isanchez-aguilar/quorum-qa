@@ -147,3 +147,11 @@ it('identifies failed requests by resource, so a new failing endpoint is new', (
   expect(result.newAtHead.map(item => item.path)).toEqual(['/api/checkout']);
   expect(result.fixed.map(item => item.path)).toEqual(['/tracker.js']);
 });
+it('reports a layout defect the change introduces, and only informs about one that was there', () => {
+  const split = (width: number): Observation => ({ kind: 'layout', step: 0, path: '/', message: `${width}x800: the word "Inventory" is split across lines` });
+  expect(compareRuntime(side(), side([split(360)]), config).newAtHead).toMatchObject([{ kind: 'layout', flow: 'home', step: 0 }]);
+  expect(verdict(side(), side([split(360)])).exitCode).toBe(1);
+  expect(verdict(side([split(360)]), side([split(360)])).exitCode).toBe(0);
+  // The same words at another size are another defect.
+  expect(compareRuntime(side([split(360)]), side([split(360), split(390)]), config).newAtHead).toHaveLength(1);
+});

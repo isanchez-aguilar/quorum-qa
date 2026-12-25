@@ -7,6 +7,10 @@ configuration or report formats; each such change is listed here.
 
 ## [Unreleased]
 
+### Added
+- `runtime.layout` measures every configured flow at common phone and desktop sizes, with no model calls, and reports layout defects that are new at head: words split across lines, cut text, sideways scroll and blocks a few pixels off their column. Off by default.
+- The UI detail catalogue gains UI-27 to UI-31 (words and page grid) and V-12 and V-13 (screen sizes, checks that cannot fail).
+
 ## [0.1.2]
 
 ### Changed

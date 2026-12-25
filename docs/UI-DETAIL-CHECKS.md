@@ -265,6 +265,46 @@ rule**: add it here.
   so a regex that matches nothing cannot pass; include a fixture that fails.
   T1: open every sheet at tablet width and look at the footer.
 
+## K. Page grid and words
+
+UI-27, UI-28 and UI-30 are automated for web apps by `runtime.layout`
+(see [REFERENCE.md](REFERENCE.md)).
+
+### UI-27 A word is split across lines
+- **Symptom:** a page title reads "Invent / ory", or one letter per line.
+- **Cause:** the title shares a row with buttons that cannot shrink, so all the
+  shrinking falls on the text. Equal-width tabs do the same to the longest label:
+  each tab gets a third of the row, whatever its word needs.
+- **Detect:** T1: at each width, measure every word with a text range; its boxes
+  must sit on one line. Skip emails, links, codes and scripts without spaces.
+- **Pass:** no word is split at any supported width. Move the actions to their own
+  row, size tabs by their content, or drop decorative icons on the narrowest phone.
+
+### UI-28 The page scrolls sideways, or text is cut without an ellipsis
+- **Detect:** T1: at each width, the document is no wider than the viewport, and
+  no element that hides its overflow holds wider text without an ellipsis.
+
+### UI-29 The side margin is spelled per screen
+- **Symptom:** moving between tabs, the title jumps a few pixels; a header does
+  not line up with the list below it.
+- **Cause:** each screen writes its own padding (12, 14, 16, 18, 20).
+- **Detect:** T0: one token for the page margin and a source guard that fails on a
+  number in the horizontal padding of a header, list or page container. T1:
+  compare the left edge of the header and the content on every screen.
+
+### UI-30 A block sits a few pixels off its column
+- **Symptom:** one card starts 4 px to the right of its siblings.
+- **Detect:** T1: in a vertical stack, most children share a left edge; flag a
+  child 1.5-8 px away. A larger offset is a deliberate indent; equal margins mean
+  a centred block.
+
+### UI-31 A bare icon hangs off the margin
+- **Symptom:** the back arrow looks indented although its box is on the margin,
+  because the touch target pads the glyph.
+- **Detect:** T2: crop the header's left edge and compare the visible glyph, not
+  the box, with the title below.
+- **Pass:** a negative margin equal to the icon's inner padding.
+
 ---
 
 ## J. Verification gaps (not visual, found the same week)
@@ -354,6 +394,17 @@ exist. Each should become a gate.
   run reported success while it had edited nothing.
 - **Check:** pass `/dev/null` as stdin; after every delegated run, verify with
   `git status` and the diff, not with the run's own summary.
+
+### V-12 One phone size stands for all phones
+- **Gap:** every screenshot used one comfortable width, so titles that broke at
+  360 and 320 px passed every review.
+- **Check:** T1: sweep the most used sizes by published share, plus the narrowest
+  one supported. Repeat the list yearly; it changes.
+
+### V-13 A check that cannot fail
+- **Gap:** a sweep over every page was green because its selector matched nothing.
+- **Check:** T0: each probe has a fixture with the defect, which it must report,
+  and a healthy twin, which it must not. Fail when a sweep measured no elements.
 
 ---
 

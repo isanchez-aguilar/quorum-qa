@@ -52,7 +52,7 @@ export function compareRuntime(base: SideResult, head: SideResult, config: Runti
     const after = head.stable.flows[flow] ?? new Set<string>();
     const entry = (key: string, observation: Observation): RuntimeEntry => ({
       signature: text(key), kind: observation.kind, flow: text(flow), message: text(observation.message).slice(0, 300),
-      ...(['blank', 'technicalText', 'flow-failure'].includes(observation.kind) ? { step: observation.step } : {}),
+      ...(['blank', 'technicalText', 'layout', 'flow-failure'].includes(observation.kind) ? { step: observation.step } : {}),
       ...(observation.path !== undefined ? { path: runtimeText(observation.path, config, true) } : {}),
       counts: { base: [...(base.stable.counts[key] ?? [0, 0])], head: [...(head.stable.counts[key] ?? [0, 0])] },
     });

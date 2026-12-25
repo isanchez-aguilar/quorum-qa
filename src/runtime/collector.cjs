@@ -26,6 +26,61 @@ function inspectBody() {
   return { blank: text.trim() === '' && !visible, snippets };
 }
 
+// Runs in the page, once per layout size. Each problem is one short sentence with no
+// measurement, so the same defect has the same signature at base and head.
+function inspectLayout() {
+  const problems = new Set();
+  const root = document.documentElement;
+  if (root.scrollWidth > root.clientWidth + 1) problems.add('the page scrolls sideways');
+  const shown = element => {
+    const style = getComputedStyle(element); const box = element.getBoundingClientRect();
+    // A 1px box is text for screen readers only.
+    return style.visibility === 'visible' && Number(style.opacity) !== 0 && box.width > 1 && box.height > 1;
+  };
+  const lines = range => new Set([...range.getClientRects()].filter(box => box.width > 0.5).map(box => Math.round(box.top))).size;
+  const range = document.createRange();
+  const walker = document.createTreeWalker(document.body, 4 /* SHOW_TEXT */);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const text = node.nodeValue || ''; const element = node.parentElement;
+    if (!element || !text.trim() || element.closest('script, style, noscript, option, pre, code') || !shown(element)) continue;
+    range.selectNodeContents(node);
+    if (lines(range) > 1) for (const token of text.matchAll(/\S+/g)) {
+      // Emails, links and codes may break anywhere; words may not.
+      if (/[@/_\d]|\w\.\w/.test(token[0])) continue;
+      for (const word of token[0].matchAll(/[\p{L}\p{M}]{3,}/gu)) {
+        // Scripts written without spaces break between any two characters.
+        if (/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u.test(word[0])) continue;
+        range.setStart(node, token.index + word.index); range.setEnd(node, token.index + word.index + word[0].length);
+        if (lines(range) > 1) problems.add('the word "' + word[0].slice(0, 40) + '" is split across lines');
+      }
+    }
+    const style = getComputedStyle(element);
+    if (['hidden', 'clip'].includes(style.overflowX) && style.textOverflow !== 'ellipsis' && element.scrollWidth > element.clientWidth + 1) {
+      problems.add('the text "' + text.trim().slice(0, 40) + '" is cut off');
+    }
+  }
+  // Near misses: most of a stack shares a left edge and one block sits 1.5-8px off it.
+  // A deliberate indent is larger; centred blocks have equal margins.
+  for (const stack of document.querySelectorAll('main, main *, [role="main"] *')) {
+    if (stack.children.length < 3) continue;
+    const boxes = [...stack.children].filter(child => shown(child) && !['fixed', 'absolute'].includes(getComputedStyle(child).position))
+      .map(child => ({ child, box: child.getBoundingClientRect() }));
+    if (boxes.length < 3 || boxes.some((item, index) => index > 0 && item.box.top < boxes[index - 1].box.bottom - 1)) continue;
+    const edges = new Map();
+    for (const { box } of boxes) { const left = Math.round(box.left); edges.set(left, (edges.get(left) || 0) + 1); }
+    const [edge, count] = [...edges].sort((a, b) => b[1] - a[1])[0];
+    if (count * 2 <= boxes.length) continue;
+    const outer = stack.getBoundingClientRect();
+    for (const { child, box } of boxes) {
+      const off = Math.abs(box.left - edge);
+      const centred = Math.abs(box.left - outer.left - (outer.right - box.right)) <= 1;
+      if (off >= 1.5 && off <= 8 && !centred) problems.add('the block "' + (child.textContent || child.tagName).trim().slice(0, 40) + '" is a few pixels off the left edge of its column');
+    }
+  }
+  // One past the cap, so the collector can say that some were left out.
+  return [...problems].slice(0, 11);
+}
+
 async function run({ playwright, plan, now = Date.now }) {
   const report = { version: 1, runs: plan.flows.flatMap(flow => [1, 2].map(run => ({
     flow: flow.name, run, completed: false, observations: [], blockedExternal: Object.create(null), notes: [],
@@ -140,6 +195,29 @@ async function run({ playwright, plan, now = Date.now }) {
               for (const snippet of body.snippets) event('technicalText', snippet);
             }
           }, timeoutMs);
+          // Outside the step timer, like the screenshot: resizing the page has its own bound.
+          if (plan.layout && ['goto', 'click', 'press', 'waitForUrl', 'waitForSelector'].includes(currentAction)) {
+            const started = now(); const budget = plan.layout.viewports.length * 1000; let timer; let measuring = true;
+            const measure = async () => {
+              for (const [width, height] of plan.layout.viewports) {
+                if (!measuring) return;
+                await page.setViewportSize({ width, height });
+                // Let a component that listens to the media query draw itself again.
+                await page.waitForTimeout(100);
+                const problems = await page.evaluate(inspectLayout);
+                if (!measuring) return;
+                if (problems.length > 10) note('cap: layout problems');
+                for (const problem of problems.slice(0, 10)) event('layout', width + 'x' + height + ': ' + problem);
+              }
+            };
+            try { await Promise.race([measure(), new Promise((_, reject) => { timer = setTimeout(() => reject(timeout()), budget); })]); }
+            catch { note('cap: layout sizes not measured'); }
+            finally {
+              measuring = false; clearTimeout(timer);
+              try { await page.setViewportSize(VIEWPORT); } catch { note('cap: layout sizes not measured'); }
+              deadline += Math.max(0, Math.min(budget, now() - started));
+            }
+          }
           // Outside the step timer: capture has its own bound and cannot consume flow time.
           if (plan.screenshots && ['goto', 'click', 'press', 'waitForUrl', 'waitForSelector'].includes(currentAction)) {
             const started = now(); let timer;
@@ -177,7 +255,7 @@ async function run({ playwright, plan, now = Date.now }) {
   return report;
 }
 
-module.exports = { run, CHROMIUM_ARGS, VIEWPORT };
+module.exports = { run, inspectLayout, CHROMIUM_ARGS, VIEWPORT };
 if (require.main === module) {
   const fs = require('node:fs/promises');
   const [planPath, reportPath] = process.argv.slice(2);

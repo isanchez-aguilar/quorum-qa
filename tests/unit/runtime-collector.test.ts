@@ -253,3 +253,35 @@ it('records no path for events on about:blank and ignores hostless routed reques
   const early = value.runs[0]!.observations.find(item => item.message === 'early');
   expect(early?.path).toBe(''); expect(value.runs[0]!.blockedExternal).toEqual({});
 });
+
+const layoutPlan = (steps?: Step[]) => ({ ...plan(steps), layout: { viewports: [[360, 800], [1920, 1080]] } });
+/** Answers the body check as clean and the layout check with `problems(width)`. */
+function layoutPage(problems: (width: number) => string[], sizes: number[][] = []) {
+  return fake(page => {
+    let width = 1280;
+    page.setViewportSize = vi.fn(async (size: { width: number; height: number }) => { width = size.width; sizes.push([size.width, size.height]); });
+    page.evaluate.mockImplementation(async (fn: Function) => fn.name === 'inspectLayout' ? problems(width) : { blank: false, snippets: [] });
+  });
+}
+it('measures the layout at every size, names the size, and gives the page its own size back', async () => {
+  const sizes: number[][] = [];
+  const pw = layoutPage(width => width === 360 ? ['the word "Inventory" is split across lines'] : [], sizes);
+  const value = await run({ playwright: pw, plan: layoutPlan([{ goto: '/' }, { fill: 'input', value: 'SYNTHETIC_NAME' }]) });
+  expect(value.runs[0]!.observations).toEqual([{ kind: 'layout', step: 0, path: '/page', message: '360x800: the word "Inventory" is split across lines' }]);
+  expect(sizes.slice(0, 3)).toEqual([[360, 800], [1920, 1080], [1280, 800]]);
+  expect(sizes).toHaveLength(6); // two runs, one inspected step each: fill is not measured
+  expect(parseRuntimeReport(JSON.stringify(value), layoutPlan([{ goto: '/' }, { fill: 'input', value: 'SYNTHETIC_NAME' }]))).not.toHaveProperty('error');
+});
+it('never resizes the page without the setting', async () => {
+  const sizes: number[][] = [];
+  await run({ playwright: layoutPage(() => ['x'], sizes), plan: plan() });
+  expect(sizes).toEqual([]);
+});
+it('says when problems were left out or a size could not be measured', async () => {
+  const many = await run({ playwright: layoutPage(() => Array.from({ length: 11 }, (_, index) => `problem ${index}`)), plan: layoutPlan() });
+  expect(many.runs[0]!.notes).toContain('cap: layout problems');
+  expect(many.runs[0]!.observations).toHaveLength(20);
+  const broken = await run({ playwright: layoutPage(() => { throw new Error('gone'); }), plan: layoutPlan() });
+  expect(broken.runs[0]!.notes).toContain('cap: layout sizes not measured');
+  expect(broken.runs[0]!.completed).toBe(true);
+});

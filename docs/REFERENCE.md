@@ -358,6 +358,16 @@ comparison and report. Published text removes URL queries, fragments, userinfo,
 absolute filesystem directories and long token-like values before display caps.
 HTTP resource paths retain their route identity.
 
+`runtime.layout: true` measures the page after every step that can change it, at ten
+common sizes (seven phones from 320 to 414 px wide, three desktops), and calls no
+model. Set `"layout": { "viewports": [[360, 800], [1366, 768]] }` for your own 1–20
+sizes, each side 240–3840. It reports a word split across lines, text cut without an
+ellipsis, a page that scrolls sideways, and a block a few pixels off the left edge of
+its column inside `main`. Only defects that are new at head fail the review. Sizes
+change the width, not the device: touch and user agent stay those of a desktop.
+More than ten problems in one measurement, or a size that could not be measured,
+makes the flow incomplete.
+
 `--visual` is the only switch that sends runtime screenshots to models. It implies
 capture even with `runtime.screenshots: false`. Run
 `quorum review --mode runtime --diff main...HEAD --visual --dry-run` first: it
