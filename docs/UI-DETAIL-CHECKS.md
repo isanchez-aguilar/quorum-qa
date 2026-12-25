@@ -357,6 +357,15 @@ UI-27, UI-28, UI-30, UI-32 and UI-33 are automated for web apps by `runtime.layo
 - **Pass:** a set people read as a whole fits the screen at every size. Sideways
   scroll is for open-ended rows, with the next item visibly cut.
 
+### UI-37 A calendar row holds six days
+- **Symptom:** the first of the month sits under the wrong weekday, and each row
+  drifts one more day. Everything looks aligned, so only the dates are wrong.
+- **Cause:** seven cells of `100/7%` in a wrapping row add up to a hair over 100%
+  after rounding, and the last cell wraps. It depends on the screen width.
+- **Detect:** T0: any wrapping row whose cells are a rounded share (14.28%, 33.33%).
+  T1: at each width, the cells of a week share one top edge and there are seven.
+- **Pass:** one row element per week with equal flexible cells, or a real grid.
+
 ---
 
 ## J. Verification gaps (not visual, found the same week)
@@ -463,6 +472,12 @@ exist. Each should become a gate.
   passed one that was missing its last word: the tree keeps the full string.
 - **Check:** T1: use the tree for boxes, never as proof that text is visible.
   T2: crop every title at the narrowest widths and read the pixels.
+
+### V-16 A layout fix was closed on unit tests
+- **Gap:** removing a wrapper from a calendar kept every test and the snapshot
+  green, while on a phone it moved the dates to other weekdays.
+- **Check:** T1: a layout fix is done when the screen is rendered again at the size
+  that failed and at a common one. Component tests have no layout engine.
 
 ### V-15 A screen measured nothing
 - **Gap:** one screen of a sweep reported 0 texts because it had not loaded, in a
