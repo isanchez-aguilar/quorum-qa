@@ -65,7 +65,7 @@ function inspectLayout() {
     while (getComputedStyle(holder).display === 'inline' && holder.parentElement) holder = holder.parentElement;
     const style = getComputedStyle(holder); const clip = holder.getBoundingClientRect();
     range.selectNodeContents(node); const ink = range.getBoundingClientRect();
-    if (['hidden', 'clip'].includes(style.overflowX) && style.textOverflow !== 'ellipsis' && ink.left < clip.right && ink.right > clip.left
+    if (['hidden', 'clip'].includes(style.overflowX) && clip.width > 1 && clip.height > 1 && style.textOverflow !== 'ellipsis' && ink.left < clip.right && ink.right > clip.left
       && (ink.right > clip.right + 1 || ink.left < clip.left - 1)) {
       problems.add('the text "' + text.trim().slice(0, 40) + '" is cut off');
     }
