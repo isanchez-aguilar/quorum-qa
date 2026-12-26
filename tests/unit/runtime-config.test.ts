@@ -13,6 +13,16 @@ it('validates optional visual settings without enabling capture', () => {
     expect(() => read({ visual })).toThrow('runtime.visual');
   }
 });
+it('turns the layout check on with the common sizes or with its own', () => {
+  expect(read({})).not.toHaveProperty('layout');
+  expect(read({ layout: false })).not.toHaveProperty('layout');
+  expect(read({ layout: true })!.layout!.viewports).toHaveLength(10);
+  expect(read({ layout: { viewports: [[360, 800], [1920, 1080]] } })!.layout).toEqual({ viewports: [[360, 800], [1920, 1080]] });
+  for (const layout of [null, 'yes', [], {}, { viewports: [] }, { viewports: [[360]] }, { viewports: [[360, '800']] },
+    { viewports: [[100, 800]] }, { viewports: [[360.5, 800]] }, { viewports: Array(21).fill([360, 800]) }, { extra: true, viewports: [[360, 800]] }]) {
+    expect(() => read({ layout })).toThrow('runtime.layout');
+  }
+});
 it('accepts the full runtime block and defaults an optional block', () => {
   expect(read({})).toEqual({ readyTimeoutSeconds: 60, flowTimeoutSeconds: 60, stepTimeoutSeconds: 10, screenshots: false, memoryMiB: 2048, pids: 512 });
   const runtime = { start: ['node', 'server.cjs'], readyUrl: 'http://127.0.0.1:4173/', readyTimeoutSeconds: 90,

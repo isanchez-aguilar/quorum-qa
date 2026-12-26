@@ -253,3 +253,109 @@ it('records no path for events on about:blank and ignores hostless routed reques
   const early = value.runs[0]!.observations.find(item => item.message === 'early');
   expect(early?.path).toBe(''); expect(value.runs[0]!.blockedExternal).toEqual({});
 });
+
+const layoutPlan = (steps?: Step[]) => ({ ...plan(steps), layout: { viewports: [[360, 800], [1920, 1080]] } });
+/** Answers the body check as clean and the layout check with `problems(width)`. */
+function layoutPage(problems: (width: number) => string[], sizes: number[][] = []) {
+  return fake(page => {
+    let width = 1280;
+    page.setViewportSize = vi.fn(async (size: { width: number; height: number }) => { width = size.width; sizes.push([size.width, size.height]); });
+    page.evaluate.mockImplementation(async (fn: Function) => fn.name === 'inspectLayout' ? problems(width) : { blank: false, snippets: [] });
+  });
+}
+it('measures the layout at every size, names the size, and gives the page its own size back', async () => {
+  const sizes: number[][] = [];
+  const pw = layoutPage(width => width === 360 ? ['the word "Inventory" is split across lines'] : [], sizes);
+  const value = await run({ playwright: pw, plan: layoutPlan([{ goto: '/' }, { fill: 'input', value: 'SYNTHETIC_NAME' }]) });
+  expect(value.runs[0]!.observations).toEqual([{ kind: 'layout', step: 0, path: '/page', message: '360x800: the word "Inventory" is split across lines' }]);
+  expect(sizes.slice(0, 3)).toEqual([[360, 800], [1920, 1080], [1280, 800]]);
+  expect(sizes).toHaveLength(6); // two runs, one inspected step each: fill is not measured
+  expect(parseRuntimeReport(JSON.stringify(value), layoutPlan([{ goto: '/' }, { fill: 'input', value: 'SYNTHETIC_NAME' }]))).not.toHaveProperty('error');
+});
+it('never resizes the page without the setting', async () => {
+  const sizes: number[][] = [];
+  await run({ playwright: layoutPage(() => ['x'], sizes), plan: plan() });
+  expect(sizes).toEqual([]);
+});
+it('says when problems were left out or a size could not be measured', async () => {
+  const many = await run({ playwright: layoutPage(() => Array.from({ length: 11 }, (_, index) => `problem ${index}`)), plan: layoutPlan() });
+  expect(many.runs[0]!.notes).toContain('cap: layout problems');
+  expect(many.runs[0]!.observations).toHaveLength(20);
+  const broken = await run({ playwright: layoutPage(() => { throw new Error('gone'); }), plan: layoutPlan() });
+  expect(broken.runs[0]!.notes).toContain('cap: layout sizes not measured');
+  expect(broken.runs[0]!.completed).toBe(true);
+});
+it('does not call a page sideways when it hides that overflow, and survives a document with no body', () => {
+  const { inspectLayout } = createRequire(import.meta.url)('../../src/runtime/collector.cjs') as { inspectLayout: () => string[] };
+  const found = (body: object | null) => {
+    vi.stubGlobal('document', {
+      documentElement: { scrollWidth: 900, clientWidth: 320, clientHeight: 568, scrollHeight: 568, style: {} }, body, createRange: () => ({}),
+      createTreeWalker: () => ({ nextNode: () => null }), querySelectorAll: () => [],
+    });
+    vi.stubGlobal('getComputedStyle', (element: { style: object }) => element.style);
+    return inspectLayout();
+  };
+  try {
+    expect(found({ style: {} })).toEqual(['the page scrolls sideways']);
+    expect(found({ style: { overflowX: 'hidden' } })).toEqual([]);
+    expect(found(null)).toEqual([]);
+  } finally { vi.unstubAllGlobals(); }
+});
+it('goes on when the page never gets its own size back', async () => {
+  const pw = fake(page => {
+    page.setViewportSize = vi.fn((size: { width: number }) => size.width === 1280 ? new Promise(() => {}) : Promise.resolve());
+    page.evaluate.mockImplementation(async (fn: Function) => fn.name === 'inspectLayout' ? [] : { blank: false, snippets: [] });
+  });
+  const value = await run({ playwright: pw, plan: layoutPlan() });
+  expect(value.runs[0]!.notes).toContain('cap: layout sizes not measured');
+  expect(value.runs[0]!.completed).toBe(true);
+});
+it('reports a list squeezed by what is fixed above it, not a roomy one or a page that scrolls', () => {
+  const { inspectLayout } = createRequire(import.meta.url)('../../src/runtime/collector.cjs') as { inspectLayout: () => string[] };
+  const list = (textContent: string, sizes: Record<string, number>, style: Record<string, string> = {}, inside = false) => ({
+    textContent, style: { visibility: 'visible', opacity: '1', overflowY: 'auto', ...style },
+    clientWidth: 320, clientHeight: 0, scrollHeight: 900, closest: () => inside ? {} : null, ...sizes,
+  });
+  const found = (lists: object[], pageHeight = 568, overflowY = 'visible') => {
+    vi.stubGlobal('document', {
+      documentElement: { scrollWidth: 320, clientWidth: 320, clientHeight: 568, scrollHeight: pageHeight, style: {} }, body: { style: { overflowY } }, createRange: () => ({}),
+      createTreeWalker: () => ({ nextNode: () => null }),
+      querySelectorAll: (selector: string) => selector === 'body *' ? lists : [],
+    });
+    vi.stubGlobal('getComputedStyle', (element: { style: object }) => element.style);
+    return inspectLayout();
+  };
+  try {
+    expect(found([list('Red  apple', {}), list('Pear', { clientHeight: 60 })])).toEqual([
+      'the list "Red apple" has almost no room to scroll', 'the list "Pear" has almost no room to scroll']);
+    expect(found([
+      list('roomy', { clientHeight: 300 }), list('short', { scrollHeight: 100 }), list('narrow', { clientWidth: 100 }),
+      list('collapsed', {}, { overflowY: 'hidden' }), list('hidden', {}, { visibility: 'hidden' }), list('menu', {}, {}, true),
+      list('closed accordion', {}, { maxHeight: '0px' }), list('closed by script', {}, { height: '0px' }),
+    ])).toEqual([]);
+    expect(found([list('the page scrolls to it', {})], 1200)).toEqual([]);
+    expect(found([list('the page hides it', {})], 1200, 'hidden')).toHaveLength(1);
+  } finally { vi.unstubAllGlobals(); }
+});
+it('reports a heading that loses words, not one that fits or a truncated list item', () => {
+  const { inspectLayout } = createRequire(import.meta.url)('../../src/runtime/collector.cjs') as { inspectLayout: () => string[] };
+  const box = (textContent: string, style: Record<string, string>, sizes: Record<string, number>) => ({
+    textContent, style: { visibility: 'visible', opacity: '1', overflowX: 'hidden', overflowY: 'hidden', ...style },
+    scrollWidth: 90, clientWidth: 90, scrollHeight: 20, clientHeight: 20, ...sizes,
+    getBoundingClientRect: () => ({ width: 90, height: 20 }), querySelectorAll: () => [],
+  });
+  const headings = [
+    box('Point of sale', { textOverflow: 'ellipsis' }, { scrollWidth: 140 }),
+    box('Online store', { webkitLineClamp: '1' }, { scrollHeight: 40 }),
+    box('Reports', { textOverflow: 'ellipsis', webkitLineClamp: 'none' }, {}),
+  ];
+  vi.stubGlobal('document', {
+    documentElement: { scrollWidth: 360, clientWidth: 360 }, body: {}, createRange: () => ({}),
+    createTreeWalker: () => ({ nextNode: () => null }),
+    querySelectorAll: (selector: string) => selector.startsWith('h1') ? headings : [],
+  });
+  vi.stubGlobal('getComputedStyle', (element: { style: object }) => element.style);
+  try {
+    expect(inspectLayout()).toEqual(['the heading "Point of sale" loses part of its text', 'the heading "Online store" loses part of its text']);
+  } finally { vi.unstubAllGlobals(); }
+});

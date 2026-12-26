@@ -1,7 +1,7 @@
 import type { Flow } from './config.js';
 import { scrubForDisplay, redact } from './signature.js';
 
-export type ObservationKind = 'console' | 'pageerror' | 'http' | 'requestfailed' | 'blank' | 'technicalText' | 'flow-failure';
+export type ObservationKind = 'console' | 'pageerror' | 'http' | 'requestfailed' | 'blank' | 'technicalText' | 'layout' | 'flow-failure';
 export interface Observation {
   kind: ObservationKind; step?: number; path?: string; status?: number; resourceType?: string;
   expected?: boolean; message: string; errorClass?: 'timeout' | 'selector' | 'navigation' | 'other' | 'infrastructure';
@@ -12,7 +12,7 @@ export interface RuntimeRun {
 }
 export interface RuntimeReport { version: 1; runs: RuntimeRun[] }
 export const REPORT_BYTES = 2 * 1024 * 1024;
-const kinds = ['console', 'pageerror', 'http', 'requestfailed', 'blank', 'technicalText', 'flow-failure'];
+const kinds = ['console', 'pageerror', 'http', 'requestfailed', 'blank', 'technicalText', 'layout', 'flow-failure'];
 const resources = ['document', 'script', 'stylesheet', 'image', 'font', 'fetch', 'xhr', 'other'];
 const forbidden = (key: string) => ['__proto__', 'constructor', 'prototype'].includes(key);
 function object(value: unknown, keys?: string[]): asserts value is Record<string, unknown> {
@@ -57,7 +57,7 @@ export function parseRuntimeReport(raw: string, plan: { flows?: Flow[] }): Runti
         const kind = rawObservation.kind as ObservationKind;
         const observation: Observation = { kind, message: cappedString(rawObservation.message, 2000, 'message') };
         if ('step' in rawObservation) observation.step = integer(rawObservation.step, 0, flow.steps.length - 1);
-        if (['blank', 'technicalText', 'flow-failure'].includes(kind) && observation.step === undefined) throw new Error('missing step');
+        if (['blank', 'technicalText', 'layout', 'flow-failure'].includes(kind) && observation.step === undefined) throw new Error('missing step');
         if ('path' in rawObservation) {
           const path = cappedString(rawObservation.path);
           if (path !== '' && (!path.startsWith('/') || /[?#]/.test(rawObservation.path as string))) throw new Error('invalid path');

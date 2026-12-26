@@ -51,7 +51,7 @@ it('prints only the runtime plan without field values, even for an empty diff', 
   const result = await run(['--dry-run']); expect(result.code).toBe(0);
   expect(result.out).toBe('Runtime plan (no commands run):\n  Start: node server.cjs\n  Ready URL: http://localhost:4173/\n'
     + '  Flows: 1; steps: 2\n  Timeouts: ready 60s; flow 60s; step 10s\n'
-    + `  Image: ${DEFAULT_RUNTIME_IMAGE}\n  Limits: 2048 MiB; 512 pids\n  Screenshots: off\n`);
+    + `  Image: ${DEFAULT_RUNTIME_IMAGE}\n  Limits: 2048 MiB; 512 pids\n  Screenshots: off\n  Layout: off\n`);
   expect(result.out + result.err).not.toContain('PRIVATE_TEST_VALUE');
 });
 it.each(['start', 'readyUrl', 'flows'])('requires runtime.%s only on runtime execution', async missing => {
