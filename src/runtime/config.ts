@@ -8,7 +8,18 @@ export type Step = (
   | { wait: number }
 ) & { timeoutSeconds?: number };
 export interface Flow { name: string; steps: Step[] }
+/** [width, height] in CSS pixels. */
+export type Viewport = [number, number];
+/**
+ * `layout: true`: the common screens. Phones and desktops by published share
+ * (StatCounter, November 2026), plus 320, the narrowest phone still in use.
+ */
+export const LAYOUT_VIEWPORTS: readonly Viewport[] = [
+  [414, 896], [384, 832], [360, 800], [390, 844], [412, 915], [375, 812], [320, 568],
+  [1920, 1080], [1366, 768], [1536, 864],
+];
 export interface RuntimeConfig {
+  layout?: { viewports: Viewport[] };
   visual?: { maxCalls?: number; allowedFamilies?: import('../types/index.js').Family[] };
   start?: string[];
   readyUrl?: string;
@@ -68,7 +79,7 @@ export function readRuntimeConfig(raw: unknown, issues: string[]): RuntimeConfig
     issues.push(`${path} must be a string of ${min}-${max} characters`); return false;
   }
   const block = object(raw, 'runtime', ['start', 'readyUrl', 'readyTimeoutSeconds', 'flowTimeoutSeconds', 'stepTimeoutSeconds',
-    'screenshots', 'image', 'memoryMiB', 'pids', 'flows', 'visual']);
+    'screenshots', 'image', 'memoryMiB', 'pids', 'flows', 'visual', 'layout']);
   const result: RuntimeConfig = {
     readyTimeoutSeconds: number(block.readyTimeoutSeconds, 'runtime.readyTimeoutSeconds', 60, 5, 300),
     flowTimeoutSeconds: number(block.flowTimeoutSeconds, 'runtime.flowTimeoutSeconds', 60, 10, 300),
@@ -78,6 +89,15 @@ export function readRuntimeConfig(raw: unknown, issues: string[]): RuntimeConfig
     pids: number(block.pids, 'runtime.pids', 512, 512, 2048),
   };
   if (block.screenshots !== undefined && typeof block.screenshots !== 'boolean') issues.push('runtime.screenshots must be a boolean');
+  if (block.layout === true) result.layout = { viewports: LAYOUT_VIEWPORTS.map(([width, height]) => [width, height]) };
+  else if (block.layout !== undefined && block.layout !== false) {
+    const { viewports } = object(block.layout, 'runtime.layout', ['viewports']);
+    const side = (value: unknown) => typeof value === 'number' && Number.isInteger(value) && value >= 240 && value <= 3840;
+    if (!Array.isArray(viewports) || viewports.length < 1 || viewports.length > 20
+      || !viewports.every(size => Array.isArray(size) && size.length === 2 && size.every(side))) {
+      issues.push('runtime.layout.viewports must contain 1-20 [width, height] pairs of integers between 240 and 3840');
+    } else result.layout = { viewports: viewports.map(size => [...size] as Viewport) };
+  }
   if (block.visual !== undefined) {
     const visual = object(block.visual, 'runtime.visual', ['maxCalls', 'allowedFamilies']);
     result.visual = {};

@@ -265,15 +265,17 @@ export async function runRuntimeEvidence(context: ReviewContext, config: QuorumC
       for (const file of ['collector.cjs', 'runner.cjs', 'scrub.cjs']) await copyFile(new URL(`../../src/runtime/${file}`, import.meta.url), path.join(directory, file));
       const plan = { readyUrl: runtime.readyUrl, readyTimeoutSeconds: runtime.readyTimeoutSeconds,
         flowTimeoutSeconds: runtime.flowTimeoutSeconds, stepTimeoutSeconds: runtime.stepTimeoutSeconds,
-        screenshots: runtime.screenshots, flows: runtime.flows };
+        screenshots: runtime.screenshots, ...(runtime.layout ? { layout: runtime.layout } : {}), flows: runtime.flows };
       await writeFile(path.join(directory, 'plan.json'), JSON.stringify(plan), { flag: 'wx' });
       // The container runs as uid 1001, which is not the host user on Linux (rootless Podman maps it to a
       // sub-uid): a private 0700 temp directory would be unreadable there. 0711 lets it open the known file
       // names but not list the directory; the files stay readable (0644). No effect on Windows.
       await chmod(directory, 0o711);
       const marker = `QUORUM_RUNTIME_${randomUUID()}:`;
-      const captureSeconds = runtime.screenshots ? runtime.flows.reduce((count, flow) => count + flow.steps.filter(step =>
-        ['goto', 'click', 'press', 'waitForUrl', 'waitForSelector'].some(action => Object.hasOwn(step, action))).length * 2 * 5, 0) : 0;
+      // Per inspected step, twice: 5 s for a screenshot and 1 s for each layout size.
+      const stepSeconds = (runtime.screenshots ? 5 : 0) + (runtime.layout?.viewports.length ?? 0);
+      const captureSeconds = runtime.flows.reduce((count, flow) => count + flow.steps.filter(step =>
+        ['goto', 'click', 'press', 'waitForUrl', 'waitForSelector'].some(action => Object.hasOwn(step, action))).length * 2 * stepSeconds, 0);
       const limit = Math.min(remaining(), (runtime.readyTimeoutSeconds + runtime.flows.length * 2 * runtime.flowTimeoutSeconds + captureSeconds + 30) * 1000);
       const result = await runContainer(['--rm', '--network', 'none', '--user', '1001:1001', '--cap-drop', 'ALL',
         '--security-opt', 'no-new-privileges', '--read-only', '--tmpfs', '/tmp', '--tmpfs', '/dev/shm:rw,size=512m',

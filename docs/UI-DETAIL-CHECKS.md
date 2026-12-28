@@ -265,6 +265,107 @@ rule**: add it here.
   so a regex that matches nothing cannot pass; include a fixture that fails.
   T1: open every sheet at tablet width and look at the footer.
 
+## K. Page grid and words
+
+UI-27, UI-28, UI-30, UI-32 and UI-33 are automated for web apps by `runtime.layout`
+(see [REFERENCE.md](REFERENCE.md)).
+
+### UI-27 A word is split across lines
+- **Symptom:** a page title reads "Invent / ory", or one letter per line.
+- **Cause:** the title shares a row with buttons that cannot shrink, so all the
+  shrinking falls on the text. Equal-width tabs do the same to the longest label:
+  each tab gets a third of the row, whatever its word needs.
+- **Detect:** T1: at each width, measure every word with a text range; its boxes
+  must sit on one line. Skip emails, links, codes and scripts without spaces.
+- **Pass:** no word is split at any supported width. Move the actions to their own
+  row, size tabs by their content, or drop decorative icons on the narrowest phone.
+
+### UI-28 The page scrolls sideways, or text is cut without an ellipsis
+- **Detect:** T1: at each width, the document is no wider than the viewport, and
+  no element that hides its overflow holds wider text without an ellipsis.
+
+### UI-29 The side margin is spelled per screen
+- **Symptom:** moving between tabs, the title jumps a few pixels; a header does
+  not line up with the list below it.
+- **Cause:** each screen writes its own padding (12, 14, 16, 18, 20).
+- **Detect:** T0: one token for the page margin and a source guard that fails on a
+  number in the horizontal padding of a header, list or page container. T1:
+  compare the left edge of the header and the content on every screen.
+
+### UI-30 A block sits a few pixels off its column
+- **Symptom:** one card starts 4 px to the right of its siblings.
+- **Detect:** T1: in a vertical stack, most children share a left edge; flag a
+  child 1.5-8 px away. A larger offset is a deliberate indent; equal margins mean
+  a centred block.
+
+### UI-31 A bare icon hangs off the margin
+- **Symptom:** the back arrow looks indented although its box is on the margin,
+  because the touch target pads the glyph.
+- **Detect:** T2: crop the header's left edge and compare the visible glyph, not
+  the box, with the title below.
+- **Pass:** a negative margin equal to the icon's inner padding.
+
+### UI-32 A heading loses a word
+- **Symptom:** "Point of sale" reads "Point of" on a small phone.
+- **Cause:** a one-line title that ends in an ellipsis, is clamped, or asks the
+  system to shrink the text until it fits. Shrinking has a floor and may round
+  badly; past it the last word disappears, sometimes with no ellipsis.
+- **Detect:** T1: at each width, no heading is wider or taller than its box.
+  T0 in native apps: list one-line headings that shrink to fit beside buttons.
+  T2: look at the drawn title (V-14).
+- **Pass:** the title keeps its own width and its neighbours wrap or drop their
+  text. Fix it in the shared button, not in each screen: the same button had
+  crushed the titles of several.
+
+### UI-33 The header leaves the list no room
+- **Symptom:** on a small phone the screen is all title, filters and totals. The
+  list below is a sliver or is not there, and scrolling does nothing. On a common
+  phone the same screen shows one row.
+- **Cause:** everything above the list is fixed and each release adds a row. The
+  list gets the leftover height, which reaches zero.
+- **Detect:** T1: at the narrowest and shortest supported size, a list whose
+  content overflows is at least 96 px tall, or the page itself scrolls. T0 in
+  native apps: list the screens whose list has siblings above it instead of a list
+  header. T2: at the smallest size, at least one row is visible or reachable.
+- **Pass:** the title and the search stay; filters, totals and actions scroll with
+  the list. An open filter panel scrolls too.
+
+### UI-34 The text of a card hugs one edge
+- **Symptom:** a one-line card has its text at the top and an empty band below.
+- **Cause:** a minimum height for touch on a flex row that may wrap. Once wrapping
+  is allowed, `align-items` centres within the line, and the line sits at the top
+  of the box.
+- **Detect:** T0: rows with `flex-wrap: wrap` and a minimum height but no
+  `align-content`. T2: at common widths, the space above and below the text of a
+  one-line card is the same.
+
+### UI-35 Short filters take a full row each
+- **Symptom:** three or four toggles with two-word labels stack as full-width bars
+  and push the content one screen down.
+- **Cause:** they are direct children of a column, which stretches them.
+- **Detect:** T2: a stack of three or more bars whose labels fill less than half of
+  their width.
+- **Pass:** toggles of one group share rows that wrap, with a full-size touch target.
+
+### UI-36 A fixed set is cut by a sideways scroll
+- **Symptom:** a month calendar shows Sunday to Thursday. The other two days exist,
+  one swipe away, and nothing says so.
+- **Cause:** a horizontal scroll added to keep touch targets wide on the narrowest
+  phone. Its content measures wider than planned, so it scrolls on every phone.
+- **Detect:** T1: list the sideways scrollers at each width; one that holds a week, a
+  set of steps or a total must fit. T2: count the days that can be seen.
+- **Pass:** a set people read as a whole fits the screen at every size. Sideways
+  scroll is for open-ended rows, with the next item visibly cut.
+
+### UI-37 A calendar row holds six days
+- **Symptom:** the first of the month sits under the wrong weekday, and each row
+  drifts one more day. Everything looks aligned, so only the dates are wrong.
+- **Cause:** seven cells of `100/7%` in a wrapping row add up to a hair over 100%
+  after rounding, and the last cell wraps. It depends on the screen width.
+- **Detect:** T0: any wrapping row whose cells are a rounded share (14.28%, 33.33%).
+  T1: at each width, the cells of a week share one top edge and there are seven.
+- **Pass:** one row element per week with equal flexible cells, or a real grid.
+
 ---
 
 ## J. Verification gaps (not visual, found the same week)
@@ -354,6 +455,35 @@ exist. Each should become a gate.
   run reported success while it had edited nothing.
 - **Check:** pass `/dev/null` as stdin; after every delegated run, verify with
   `git status` and the diff, not with the run's own summary.
+
+### V-12 One phone size stands for all phones
+- **Gap:** every screenshot used one comfortable width, so titles that broke at
+  360 and 320 px passed every review.
+- **Check:** T1: sweep the most used sizes by published share, plus the narrowest
+  one supported. Repeat the list yearly; it changes.
+
+### V-13 A check that cannot fail
+- **Gap:** a sweep over every page was green because its selector matched nothing.
+- **Check:** T0: each probe has a fixture with the defect, which it must report,
+  and a healthy twin, which it must not. Fail when a sweep measured no elements.
+
+### V-14 The accessibility tree is not what was drawn
+- **Gap:** a sweep of a native app read titles from the accessibility tree and
+  passed one that was missing its last word: the tree keeps the full string.
+- **Check:** T1: use the tree for boxes, never as proof that text is visible.
+  T2: crop every title at the narrowest widths and read the pixels.
+
+### V-15 A screen measured nothing
+- **Gap:** one screen of a sweep reported 0 texts because it had not loaded, in a
+  list where every other line looked the same.
+- **Check:** T0: fail, or report "not measured", for each screen below a minimum
+  number of elements. A total over all screens hides it.
+
+### V-16 A layout fix was closed on unit tests
+- **Gap:** removing a wrapper from a calendar kept every test and the snapshot
+  green, while on a phone it moved the dates to other weekdays.
+- **Check:** T1: a layout fix is done when the screen is rendered again at the size
+  that failed and at a common one. Component tests have no layout engine.
 
 ---
 
