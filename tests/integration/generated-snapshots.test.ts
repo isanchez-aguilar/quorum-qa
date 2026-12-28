@@ -8,6 +8,7 @@ import { FakeProvider } from '../../src/providers/fake.js';
 import type { CommandRunner } from '../../src/types/index.js';
 import type { ReviewResult } from '../../src/reporters/index.js';
 import { catalog, source } from '../fixtures/cascade.js';
+import { MAX_DIFF_BYTES } from '../../src/context/index.js';
 
 let root: string;
 const env = { ...process.env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: process.platform === 'win32' ? 'NUL' : '/dev/null',
@@ -47,6 +48,30 @@ async function review(provider: FakeProvider, dependencies: CliDependencies = {}
 const fake = () => new FakeProvider('agy', 'google', runner, { flash: ['[]'], pro: ['[]'] });
 
 describe('generated snapshots through the CLI', () => {
+  it.each([false, true])('applies the raw diff cap after snapshot selection (includeSnapshots=%s)', async includeSnapshots => {
+    await setup({ includeSnapshots });
+    await writeFile(path.join(root, 'a.snap'), 'synthetic root snapshot\n');
+    await mkdir(path.join(root, '__snapshots__/nested'), { recursive: true });
+    await writeFile(path.join(root, '__snapshots__/nested/data.txt'), 'synthetic directory snapshot\n');
+    await writeFile(path.join(root, SNAPSHOT), 'synthetic snapshot\n'.repeat(32_000));
+    await writeFile(path.join(root, 'z-source.ts'), 'export const retained = true;\n');
+    await git('add', '.'); await git('commit', '-m', 'Large synthetic snapshot and source');
+    expect(Buffer.byteLength(await git('diff', 'base..HEAD'))).toBeGreaterThan(MAX_DIFF_BYTES);
+    const provider = fake();
+    const { code, err, result } = await review(provider);
+    if (includeSnapshots) {
+      expect(result.coverage.complete).toBe(false);
+      expect(result.coverage.skippedFiles).toContain('z-source.ts');
+      expect(result.coverage.generatedFiles ?? []).toEqual([]);
+      expect(result.coverage.truncatedHunks).not.toEqual([]);
+    } else {
+      expect(code, err).toBe(0);
+      expect(result.coverage).toMatchObject({ complete: true, reviewedFiles: ['z-source.ts'],
+        generatedFiles: ['__snapshots__/nested/data.txt', 'a.snap', SNAPSHOT], skippedFiles: [], truncatedHunks: [] });
+      expect(provider.calls.some(call => call.prompt.includes('export const retained = true;'))).toBe(true);
+    }
+  });
+
   it('exits 0 and stays complete for a snapshot-only diff, listing the exclusion everywhere', async () => {
     await setup();
     await git('add', '.'); await git('commit', '-m', 'snapshot only');

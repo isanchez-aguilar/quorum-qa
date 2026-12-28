@@ -6,6 +6,12 @@ function entry(provider: string, id: string, family: Family, defaultTier: Tier, 
 }
 
 export const DEFAULT_CATALOG: readonly CatalogEntry[] = [
+  ...['neon', 'carbon', 'hydrogen'].flatMap(name =>
+    (name === 'carbon' ? ['low', 'medium', 'high'] : ['low', 'medium', 'high', 'xhigh']).map(effort =>
+      entry('agy', `gemini-4-${name}-${effort}`, 'google', name === 'hydrogen' && ['low', 'medium'].includes(effort) ? 'triage' : 'review', `agy:${name}`, true))),
+  ...['gemini-pro-orchestrator-neon', 'gemini-pro-orchestrator', 'gemini-pro-orchestrator-argon'].map(id =>
+    entry('agy', id, 'google', 'review', 'agy:google', true)),
+  // Retired Flash and Argon ids remain resolvable; doctor flags their absence from agy models.
   ...['3.8', '3.7', '3.6'].flatMap(version => ['low', 'medium', 'high'].map(effort =>
     entry('agy', `gemini-${version}-flash-${effort}`, 'google', 'triage', 'agy:google', true))),
   ...['low', 'medium', 'high'].map(effort => entry('agy', `gemini-4-argon-${effort}`, 'google', 'review', 'agy:argon', true)),
@@ -15,6 +21,7 @@ export const DEFAULT_CATALOG: readonly CatalogEntry[] = [
     entry('agy', `claude-sonnet-5-5-${effort}`, 'anthropic', 'review', 'agy:anthropic', true),
     entry('agy', `claude-opus-5-5-${effort}`, 'anthropic', 'confirm', 'agy:anthropic', true),
   ]),
+  // Retired, like claude-sonnet-5-5-high above; retained only for older configurations.
   entry('agy', 'gpt-oss-120b-medium', 'openai', 'triage', 'agy:openai'),
   entry('codex', 'codex', 'openai', 'confirm', 'codex:openai'),
   entry('claude', 'sonnet', 'anthropic', 'review', 'claude:anthropic', true),

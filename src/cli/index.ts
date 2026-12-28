@@ -53,6 +53,7 @@ Options for review:
                             Any textual signature change is breaking, including compatible
                             widening or an added optional parameter; review compatibility
   --radius <n>              Unchanged lines around hunks (bughunt; default 40, clamped 1-200)
+  --paths <pathspec>        Limit general/feature review to these Git paths/globs (repeatable)
   --diff <range>             Git range to review, e.g. origin/main...HEAD or main...feature-branch
   --spec <file>              Spec with the acceptance criteria (feature)
   --inventory <file>         Inventory of the old features (redesign)
@@ -151,6 +152,7 @@ export async function main(
       return EXIT_OK;
     }
 
+    if (flags.paths && command !== 'review') throw new UsageError('--paths requires review.');
     if (flags.force && command !== 'init') throw new UsageError('--force requires init.');
 
     if (command !== 'suppress' && ['from', 'finding', 'reason', 'expires'].some(key => flags[key as keyof typeof flags] !== undefined)) {

@@ -11,7 +11,7 @@ import { createExecutionPlan, formatDryRun, runCascade, type CascadeResult } fro
 import { runDeterministicChecks } from '../checks/index.js';
 import { checksRunTests, hasTestScript, UNTESTED_CHECKS_FIX, UNTESTED_CHECKS_MESSAGE } from '../checks/test-coverage.js';
 import { resolveAuthorFamily, validateConfig } from '../config/index.js';
-import { buildReviewContext } from '../context/index.js';
+import { buildReviewContext, buildReviewDiff } from '../context/index.js';
 import { assertNoLinks, buildContractContext, loadCopy } from '../context/contract.js';
 import { buildBughuntContext } from '../context/bughunt.js';
 import { selectContextProvider, type ContextProvider } from '../context/providers.js';
@@ -128,6 +128,7 @@ export async function review(flags: ParsedFlags, io: CliIo, dependencies: Review
   if (mode === 'bughunt' && (flags.spec || flags.inventory)) throw new UsageError('--spec and --inventory are not supported in bughunt mode.');
   if (mode !== 'bughunt' && flags.radius !== undefined) throw new UsageError('--radius requires bughunt mode.');
   if (mode === 'feature' && !flags.spec) throw new UsageError('--spec is required for feature mode.');
+  if (flags.paths?.length && mode !== 'general' && mode !== 'feature') throw new UsageError('--paths supports general and feature modes only.');
   if (flags.since && flags.diff) throw new UsageError('--since and --diff cannot be combined.');
   if (mode !== 'redesign' && flags.images) throw new UsageError('--images requires redesign mode.');
   const root = canonicalPath(dependencies.repoRoot ?? process.cwd());
@@ -222,7 +223,7 @@ export async function review(flags: ParsedFlags, io: CliIo, dependencies: Review
     };
     return outputReview(result, flags, root, io);
   }
-  const context = await buildReviewContext({ base: parts[1]!, head, cwd: root, mode, runner, exactBase: mode !== 'refactor' && parts[2] === '..' });
+  const context = await buildReviewContext({ base: parts[1]!, head, cwd: root, mode, runner, paths: flags.paths, exactBase: mode !== 'refactor' && parts[2] === '..' });
   if (mode === 'bughunt') context.radius = flags.radius ?? 40;
   if (!context.touchedFiles.length) throw new UsageError('nothing to review: the selected range touches no files.');
   const trustBase = flags.since && !headConfig
@@ -235,7 +236,10 @@ export async function review(flags: ParsedFlags, io: CliIo, dependencies: Review
   const suppressionNotes = flags.trustHeadConfig ? [] : await suppressionChanges(trustBase, head, root, runner);
   if (flags.author) config.author = flags.author;
   if (config.author) context.authorFamily = resolveAuthorFamily(config.author);
-  if (config.includeSnapshots) context.includeSnapshots = true;
+  if (config.includeSnapshots) {
+    // Trusted configuration is resolved from the context's merge base.
+    Object.assign(context, await buildReviewDiff(`${context.baseCommit}..${context.headCommit}`, root, runner, true, flags.paths));
+  }
   for (const [flag, property] of [['spec', 'specContent'], ['inventory', 'inventoryContent'], ['rules', 'rulesContent']] as const) {
     if (flags[flag] && !(mode === 'general' && flag === 'spec')) {
       const file = path.resolve(root, flags[flag]);
@@ -294,6 +298,7 @@ export async function review(flags: ParsedFlags, io: CliIo, dependencies: Review
     const clock = { now, setTimeout: (fn: () => void, ms: number) => setTimeout(fn, ms), clearTimeout: (timer: unknown) => clearTimeout(timer as ReturnType<typeof setTimeout>) };
     const plannedConfig = flags.noChecks ? { ...config, checks: [], setup: [] }
       : mode === 'refactor' ? { ...config, checks: [resolveRefactorTestCommand(config)] } : config;
+    if (flags.paths?.length) io.out(`Reviewed paths: ${flags.paths.join(', ')}\n`);
     if (!deterministicOnly) io.out(formatDryRun(createExecutionPlan(context, plannedConfig, catalog, snapshot, { clock })) + '\n');
     if (mode === 'refactor') {
       io.out('Refactor evidence plan (no commands run):\n'
@@ -442,7 +447,7 @@ export async function review(flags: ParsedFlags, io: CliIo, dependencies: Review
       // A check that exits non-zero is evidence shown in the report; it does not decide the exit code (the
       // repository's own CI does). Only a timeout acts: it makes coverage incomplete above.
       const exitCode = verdict ? verdict.exitCode : failingBlocker || ruleChecks?.passed === false ? 1 : cascade.errors.length || !cascade.coverage.complete ? 2 : 0;
-      result = { ...cascade, suppressed, runId, timestamp, mode, range, headSha: head, baseSha: context.baseCommit, checks, ruleChecks,
+      result = { ...cascade, suppressed, runId, timestamp, mode, range, paths: flags.paths, headSha: head, baseSha: context.baseCommit, checks, ruleChecks,
         ...(evidence && verdict ? { refactor: { ...evidence, ...verdict, allowApiChange: flags.allowApiChange === true, modelReview: !deterministicOnly } } : {}),
         ...(mode === 'contract' ? { clauses: contractClauses(context.rulesContent ?? ''), contractFiles: context.contract!.groups.map(group => ({ file: group.file.file, imports: group.imports.map(file => file.file) })), copyFiles: context.contract!.copy.map(file => file.file) } : {}),
         criteria: mode === 'feature' ? acceptanceCriteria(context.specContent ?? '') : [], inventory: inventoryFeatures(context.inventoryContent ?? ''), families, exitCode };

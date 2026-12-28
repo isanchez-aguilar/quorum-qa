@@ -41,6 +41,22 @@ describe('doctor with synthetic executables and injected runner', () => {
   });
   afterEach(async () => { vi.unstubAllGlobals(); await rm(root, { recursive: true, force: true }); });
   const status = (checks: Awaited<ReturnType<typeof runDoctor>>, id: string) => checks.find(check => check.id === id)?.status;
+  it('accepts current defaults and flags retired ids against the live model list', async () => {
+    const current = ['neon', 'carbon', 'hydrogen'].flatMap(name =>
+      (name === 'carbon' ? ['low', 'medium', 'high'] : ['low', 'medium', 'high', 'xhigh']).map(effort => `gemini-4-${name}-${effort}`));
+    current.push('gemini-pro-orchestrator-neon', 'gemini-pro-orchestrator', 'gemini-pro-orchestrator-argon',
+      'claude-opus-5-5-low', 'claude-opus-5-5-medium', 'claude-opus-5-5-high', 'claude-sonnet-5-5-low', 'claude-sonnet-5-5-medium');
+    const normal = runner.getMockImplementation()!;
+    runner.mockImplementation((file, args, options) => args.includes('models')
+      ? Promise.resolve(ok(current.map(id => `${id}\tSynthetic display`).join('\n'))) : normal(file, args, options));
+    const cfg = validateConfig({ checks: [] });
+    const checks = await runDoctor(cfg, { runner, env, homedir: home, repoRoot: root });
+    expect(checks.filter(check => check.id.startsWith('agy.model.')).every(check => check.status === 'PASS')).toBe(true);
+    const retired = ['gemini-3.8-flash-low', 'gemini-4-argon-high', 'gpt-oss-120b-medium', 'claude-sonnet-5-5-high'];
+    cfg.tiers.review = retired.map(id => `agy:${id}`);
+    const legacy = await runDoctor(cfg, { runner, env, homedir: home, repoRoot: root });
+    for (const id of retired) expect(status(legacy, `agy.model.${id}`)).toBe('FAIL');
+  });
   it.each([{ checks: true, manifest: true, setup: false, warn: true },
     { checks: true, manifest: true, setup: true, warn: false },
     { checks: false, manifest: true, setup: false, warn: false },

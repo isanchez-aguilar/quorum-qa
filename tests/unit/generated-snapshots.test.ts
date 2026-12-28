@@ -17,6 +17,12 @@ const withSnapshot = () => {
 
 it.each([
   ['a.snap', true],
+  ['drizzle/meta/0000_snapshot.json', true],
+  ['meta/_journal.json', true],
+  ['apps/api/drizzle/meta/_journal.json', true],
+  ['meta/nested/0000_snapshot.json', false],
+  ['data/0000_snapshot.json', false],
+  ['meta/snapshot.json', false],
   ['apps/mobile/src/screens/__snapshots__/CouponsScreen.test.tsx.snap', true],
   ['pkg/__snapshots__/readme.md', true],
   ['pkg/__snapshots__/nested/deep.txt', true],
@@ -95,4 +101,13 @@ it('lists excluded snapshots in SARIF as a note and in the coverage properties',
   const clean = JSON.parse(generateSarifReport([], { ...result, coverage: { ...result.coverage, generatedFiles: [] } })).runs[0];
   expect(clean.invocations[0]).not.toHaveProperty('toolExecutionNotifications');
   expect(clean.properties.coverage).not.toHaveProperty('generatedFiles');
+});
+
+it.each(['drizzle/meta/0000_snapshot.json', 'meta/_journal.json'])('includes %s only when snapshots are requested', file => {
+  const ctx = context('.');
+  const selected = { ...ctx, touchedFiles: [file], diff: section(file, 2) };
+  expect(reviewChunks(selected).generatedFiles).toEqual([file]);
+  const included = reviewChunks({ ...selected, includeSnapshots: true });
+  expect(included.generatedFiles).toEqual([]);
+  expect(included.chunks.flatMap(chunk => chunk.files)).toEqual([file]);
 });

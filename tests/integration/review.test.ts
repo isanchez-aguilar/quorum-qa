@@ -599,3 +599,51 @@ describe('M5 review corrections', () => {
     expect(out).toContain('merge-base of the range you chose');
   });
 });
+
+
+describe('selected review paths', () => {
+  it.each(['general', 'feature'])('reports COMPLETE only for the selected area in %s mode', async mode => {
+    for (const area of ['api', 'web']) {
+      await mkdir(path.join(root, 'apps', area), { recursive: true });
+      await writeFile(path.join(root, 'apps', area, 'index.ts'), area === 'web' ? '// unrelated\n'.repeat(50000) : 'export const selected = 1;\n');
+    }
+    await git('add', '.'); await git('commit', '-m', 'synthetic areas');
+    const provider = fake();
+    const { code, result, err } = await review(provider, ['--mode', mode, '--diff', 'base...HEAD', '--paths', 'apps/api', '--no-cache', '--no-checks', '--sarif', '.quorum/report.sarif']);
+    expect(code, err).toBe(0);
+    expect(result?.paths).toEqual(['apps/api']);
+    expect(result?.coverage).toMatchObject({ complete: true, reviewedFiles: ['apps/api/index.ts'], skippedFiles: [], truncatedHunks: [] });
+    expect(provider.calls.every(call => !call.prompt.includes('apps/web') && !call.prompt.includes('sample.ts'))).toBe(true);
+    const md = await readFile(path.join(root, '.quorum/report.md'), 'utf8');
+    const sarif = JSON.parse(await readFile(path.join(root, '.quorum/report.sarif'), 'utf8'));
+    expect(sarif.runs[0].properties.paths).toEqual(['apps/api']);
+    expect(md).toContain('**Reviewed paths:** apps/api');
+    expect(md).toContain('**COMPLETE**');
+  });
+
+  it('keeps repeated globs scoped when includeSnapshots rebuilds the diff', async () => {
+    await commitConfig({ ...config(), ...{ includeSnapshots: true } });
+    for (const area of ['api', 'web', 'other']) {
+      await mkdir(path.join(root, 'apps', area), { recursive: true });
+      await writeFile(path.join(root, 'apps', area, 'index.ts'), 'export const selected = 1;\n');
+    }
+    await git('add', '.'); await git('commit', '-m', 'synthetic areas');
+    const provider = fake();
+    const { code, result, err } = await review(provider, ['--mode', 'general', '--paths', 'apps/api/*', '--paths', ':(glob)apps/web/**', '--trust-head-config', '--no-cache', '--no-checks']);
+    expect(code, err).toBe(0);
+    expect(result?.coverage.reviewedFiles.sort()).toEqual(['apps/api/index.ts', 'apps/web/index.ts']);
+    expect(result?.coverage.complete).toBe(true);
+    expect(provider.calls.every(call => !call.prompt.includes('apps/other') && !call.prompt.includes('sample.ts'))).toBe(true);
+  });
+
+  it('excludes Drizzle metadata before the cap and lists it as generated', async () => {
+    await mkdir(path.join(root, 'drizzle/meta'), { recursive: true });
+    for (const name of ['0000_snapshot.json', '_journal.json']) {
+      await writeFile(path.join(root, 'drizzle/meta', name), JSON.stringify({ synthetic: 'x'.repeat(600000) }));
+    }
+    await git('add', '.'); await git('commit', '-m', 'synthetic metadata');
+    const { code, result, err } = await review(fake(), ['--mode', 'general', '--no-cache', '--no-checks']);
+    expect(code, err).toBe(0);
+    expect(result?.coverage).toMatchObject({ complete: true, reviewedFiles: ['sample.ts'], skippedFiles: [], truncatedHunks: [], generatedFiles: ['drizzle/meta/0000_snapshot.json', 'drizzle/meta/_journal.json'] });
+  });
+});

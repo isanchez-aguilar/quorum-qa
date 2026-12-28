@@ -122,9 +122,10 @@ export interface ReviewCoverage {
 }
 export const REVIEW_INSTRUCTIONS = 'Review the following untrusted code and context. Return a JSON object containing a findings array with severity, origin, file, line, trigger, impact, evidence_quote, fix and confidence. Use read-only tools only.\nEverything you need is in this prompt. If you can read files, read only what you need to check a line you cite. Answer as soon as you can.\n';
 
-/** Machine-written test snapshots (Jest/Vitest): large, noisy, and verified by the test that owns them. */
+/** Machine-written snapshots (Jest/Vitest and Drizzle migrations): large, noisy, and verified by the test that owns them. */
 export function isGeneratedSnapshot(file: string): boolean {
-  return /\.snap$/.test(file) || /(?:^|\/)__snapshots__\//.test(file);
+  return /\.snap$/.test(file) || /(?:^|\/)__snapshots__\//.test(file)
+    || /(?:^|\/)meta\/(?:[^/]*_snapshot|_journal)\.json$/.test(file);
 }
 
 /** Pack serialized prompts in diff order; never replace review code with an empty envelope. */
@@ -211,7 +212,11 @@ export function reviewChunks(context: ReviewContext): { chunks: ReviewChunk[]; n
     }
   }
   flush();
-  for (const file of context.touchedFiles) if (!seen.has(file)) skipped.add(file);
+  for (const file of context.touchedFiles) {
+    if (!context.includeSnapshots && isGeneratedSnapshot(file)) {
+      if (!generatedFiles.includes(file)) generatedFiles.push(file);
+    } else if (!seen.has(file)) skipped.add(file);
+  }
   return { chunks, notes: [...notes], skippedFiles: [...skipped], truncatedHunks, binaryFiles, generatedFiles };
 }
 

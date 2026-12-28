@@ -1,3 +1,5 @@
+> Model update (2026-12-01): current defaults are Hydrogen low → Qwen for triage, Carbon high → Claude Sonnet for review, and Carbon high for visual. Codex is also supported in review. Older model names in dated decisions and run records below are historical; see PLAN.md for the current catalog.
+
 # Implementation Plan: Quorum (v1)
 
 > **Document purpose:** Build-ready implementation plan for Quorum milestones M0 to M6, expanding [PLAN.md](PLAN.md) into concrete tasks, types, algorithms, test fixtures, and interfaces. PLAN.md wins on any conflict.
@@ -772,7 +774,7 @@ Deduplication groups findings reporting the same defect across independent model
 
 ### 6.1 Review Routing and Escalation Rules
 1. **Pass 1: Triage Pass (Cheap & Broad)**
-   - The entire diff and touched symbol context are sent to the primary model in the `triage` tier (default: `agy:gemini-3.8-flash-medium` or local `qwen`).
+   - The entire diff and touched symbol context are sent to the primary model in the `triage` tier (default: `agy:gemini-4-hydrogen-low`, falling back to local `qwen`).
    - If the author family is known (e.g. `--author claude`), Quorum selects an independent triage model (`google` or `local`).
 2. **Escalation Triggers (Escalate to Confirm Tier):**
    A finding escalates to the `confirm` tier (default: `codex` or `agy:claude-opus-5-5-high`) if:

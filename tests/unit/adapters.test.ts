@@ -33,6 +33,35 @@ beforeEach(async () => {
 afterEach(async () => { await rm(root, { recursive: true, force: true }); });
 const providerCalls = () => calls.filter(call => !/git(?:\.exe)?$/i.test(call.command));
 
+it.each(['neon', 'carbon', 'hydrogen'])('maps %s quotas consistently with catalog entries', name => {
+  const id = `gemini-4-${name}-high`;
+  const group = `agy:${name}`;
+  expect(DEFAULT_CATALOG.find(entry => entry.id === id)?.quotaGroup).toBe(group);
+  const output = JSON.stringify({ status: 'SUCCESS', command: { data: { groups: [
+    { description: `Gemini 4 ${name}`, buckets: [{ remaining_fraction: 0.5 }] },
+  ] } } });
+  expect(parseAgyQuota(output, id)).toEqual({ group, remainingPercent: 50 });
+  expect(parseAgyQuota(usage, id)).toBe('unknown');
+});
+it.each([
+  ['gemini-pro-orchestrator-neon', 'agy:neon'], ['gemini-pro-orchestrator', 'agy:carbon'],
+  ['gemini-pro-orchestrator-argon', 'agy:argon'],
+])('maps orchestrator %s before generic Pro quotas', (id, group) => {
+  expect(DEFAULT_CATALOG.find(entry => entry.id === id)?.quotaGroup).toBe(group);
+  expect(agyQuotaGroup(id!)).toBe(group);
+});
+
+it.each(['Unknown model: synthetic-retired', { message: 'Unknown model: synthetic-retired' }])('surfaces agy JSON errors: %j', async error => {
+  answer = async () => success(JSON.stringify({ status: 'FAILED', error }), 1);
+  await expect(new AgyProvider(settings()).executeReview(context, 'model', 'p', { deadlineMs: 5000 }))
+    .rejects.toMatchObject({ kind: 'unavailable', message: 'agy exited with 1: Unknown model: synthetic-retired' });
+});
+it.each(['not JSON', '{}', '{"error":null}', '{"error":42}'])('keeps the exit diagnostic for %s', async output => {
+  answer = async () => success(output, 1);
+  await expect(new AgyProvider(settings()).executeReview(context, 'model', 'p', { deadlineMs: 5000 }))
+    .rejects.toThrow('agy exited with 1');
+});
+
 describe('structured agy answers', () => {
   const valid = { severity: 'IMPORTANT', origin: 'introduced', file: 'a.ts', line: 1,
     trigger: 'input', impact: 'failure', evidence_quote: 'return a/b', fix: 'guard', confidence: .8 };

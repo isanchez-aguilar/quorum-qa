@@ -19,6 +19,7 @@ export interface ReviewResult extends CascadeResult {
   refactor?: RefactorReport;
   runtime?: RuntimeReport;
   range: string;
+  paths?: string[];
   headSha: string;
   baseSha: string;
   checks: Awaited<ReturnType<typeof runDeterministicChecks>> | null;
@@ -76,6 +77,7 @@ export function generateMarkdownReport(result: ReviewResult): string {
   const timedOutChecks = result.checks?.results.filter(check => check.timedOut).length ?? 0;
   return [
     '# Quorum QA Review Report', `**Run ID:** ${cell(result.runId)} · **Mode:** ${result.mode} · **Diff:** ${cell(result.range)}`,
+    ...(result.paths?.length ? [`**Reviewed paths:** ${result.paths.map(cell).join(', ')} (coverage applies only to this selection)`] : []),
     ...budget,
     ...(result.refactor ? [`**Verdict:** ${result.refactor.verdict}`] : []),
     `**Time:** ${cell(result.timestamp)} · Provider duration: ${(result.ledgerDraft.reduce((sum, row) => sum + row.durationMs, 0) / 1000).toFixed(2)}s`,
@@ -170,6 +172,7 @@ export function generateSarifReport(findings: Finding[], result?: ReviewResult):
       ...(notifications.length ? { toolExecutionNotifications: notifications } : {}),
     }],
     properties: {
+      ...(result?.paths?.length ? { paths: result.paths } : {}),
       coverage: { complete: result?.coverage.complete ?? true, skipped: result?.coverage.skippedFiles.length ?? 0,
         skippedFileReasons: result?.coverage.skippedFileReasons ?? [],
         skipReasonCounts: skipReasonCounts(result?.coverage.skippedFileReasons ?? []),

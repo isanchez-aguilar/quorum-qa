@@ -4,7 +4,7 @@
 
 ## The problem
 
-AI coding CLIs (Claude Code, Codex, Antigravity with its Gemini, Claude and GPT-OSS models, Jules, local models) are good reviewers, but each one alone:
+AI coding CLIs (Claude Code, Codex, Antigravity with its Gemini and Claude models, Jules, local models) are good reviewers, but each one alone:
 
 - invents things, most often line numbers, files, and quotes that aren't in the code;
 - runs out of quota at the worst moment;
@@ -78,7 +78,7 @@ CLI ─► Planner ─► Deterministic checks (repo's own lint/tsc/axe via conf
   "evidence_quote": "exact code text at or near the line",
   "fix": "minimal fix",
   "provider": "agy",
-  "model": "gemini-3.1-pro-high",
+  "model": "gemini-4-carbon-high",
   "family": "google",
   "confidence": 0.0
 }
@@ -91,7 +91,7 @@ CLI ─► Planner ─► Deterministic checks (repo's own lint/tsc/axe via conf
 | Provider | How it runs (user's own login) | Notes from real use |
 |---|---|---|
 | Codex | `codex exec -C <dir> -s read-only -o <out> -` (prompt on stdin) | Finds real money and permission bugs. Quota runs out fast, so save it for escalation. Its sandbox sometimes can't read a freshly created folder on the first try: probe first, retry once. |
-| Antigravity (`agy`) | `agy --model <id> --sandbox --output-format json --print=<prompt>`, optionally `--json-schema <finding schema>` and `--effort`. Not `--mode plan`, which makes it ask what to plan. Not a bare `-p`, which takes the next flag as the prompt. The prompt is an argument, so stay under Windows' ~32K command-line limit. | One CLI, three model families (see the catalog below). Plenty of Gemini quota, and it reads images (good for visual review). **Gemini often cites wrong line numbers and non-existent files**, which is why the verifier exists. Headless runs end on the first denied command, so the adapter prefixes every inference prompt with an explicit no-tools instruction, and the user's agy settings must allow `read_file` for the repo (Quorum prints the rule; it never writes it). |
+| Antigravity (`agy`) | `agy --model <id> --sandbox --output-format json --print=<prompt>`, optionally `--json-schema <finding schema>` and `--effort`. Not `--mode plan`, which makes it ask what to plan. Not a bare `-p`, which takes the next flag as the prompt. The prompt is an argument, so stay under Windows' ~32K command-line limit. | One CLI, two current model families (see the catalog below). Plenty of Gemini quota, and it reads images (good for visual review). **Gemini often cites wrong line numbers and non-existent files**, which is why the verifier exists. Headless runs end on the first denied command, so the adapter prefixes every inference prompt with an explicit no-tools instruction, and the user's agy settings must allow `read_file` for the repo (Quorum prints the rule; it never writes it). |
 | Claude Code | `claude -p --model <id>` with read-only tools only | Strong general reviewer. Use it as the triage-plus-fix partner, or as a reviewer when the change came from another family. |
 | Local model (Qwen etc.) | OpenAI-compatible endpoint (e.g. llama.cpp at `127.0.0.1:8080`) | Free, but slow and with limited context. Use it for triage, mechanical checks and drafting test tables, never for final judgment. Optional: if it is not running, Quorum skips it. |
 | Jules (async, cloud) | `jules new --repo <owner/name> "<prompt>"` → poll `jules remote list --session` → `jules remote pull --session <id>` (**never** `--apply`) | Runs in Google's cloud VM against the **pushed** branch, so it can actually run the test suite without touching the local checkout. It is slow (minutes) and has a daily task limit, so it is a lane, not a reviewer in the main loop. See [Jules](#jules-the-async-cloud-lane). |
@@ -100,17 +100,20 @@ CLI ─► Planner ─► Deterministic checks (repo's own lint/tsc/axe via conf
 
 ### Model catalog (agy models)
 
-The models that agy offers change often, so Quorum never hardcodes them: `quorum doctor` reads `agy models` and validates the config against it. These were the models that `agy models` listed on 2026-10-11:
+The catalog keeps retired ids resolvable for old configurations. `quorum doctor` compares configured ids with `agy models` and flags missing models. As of 2026-12-01:
 
 | Model ids | Family | Default tier in Quorum | Notes |
 |---|---|---|---|
-| `gemini-3.8-flash-{low,medium,high}` (also 3.7 and 3.6 flash) | google | **triage** | Default: `gemini-3.8-flash-low` for triage speed (13 s versus 202 s for medium in the 2026-10-19 probe). Effort is part of the model id. |
-| `gemini-4-argon-{low,medium,high}` | google | **review**, **visual** | The main Google reviewer and the image reviewer for `redesign`. **Its own quota group** ("Gemini 4 Argon"), separate from Flash. It replaced `gemini-3.1-pro-*`, which agy stopped listing in mid-October 2026; `quorum doctor` caught the change. |
-| `claude-sonnet-5-5-{low,medium,high}` | anthropic | review | A second Anthropic seat when Claude Code's own quota is low. It does **not** add independence next to Claude Code. |
-| `claude-opus-5-5-{low,medium,high}` | anthropic | confirm | Confirms escalated findings. Shares **one quota group with Sonnet and GPT-OSS** inside agy ("Claude and GPT models", per `/usage`), and a reset can be days away. |
-| `gpt-oss-120b-medium` | openai | triage, second opinion | A third family available through the same login. It is useful as the tie-breaker when the Google and Anthropic reviewers disagree. |
+| `gemini-4-hydrogen-{low,medium,high,xhigh}` | google | triage for low/medium; review for high/xhigh | Low is the default triage model; all can review. |
+| `gemini-4-neon-{low,medium,high,xhigh}` | google | review | All efforts can review. |
+| `gemini-4-carbon-{low,medium,high}` | google | review | High is the default review and visual model. |
+| `gemini-pro-orchestrator-neon`, `gemini-pro-orchestrator` (Carbon), `gemini-pro-orchestrator-argon` | google | review | Explicit alternatives. |
+| `claude-sonnet-5-5-{low,medium}` | anthropic | review | Same family as Claude Code. |
+| `claude-opus-5-5-{low,medium,high}` | anthropic | confirm | Explicit confirmation alternatives. |
 
-Other providers in the catalog: Codex (openai, confirm), Claude Code (anthropic, review and confirm, with model chosen by `--model`) and Qwen (local, triage).
+Retired compatibility entries include Gemini 3.x Flash, Gemini 3.1 Pro, Gemini 4 Argon effort ids, `gpt-oss-120b-medium` and `claude-sonnet-5-5-high`. They are not defaults. Availability comes from the CLI, not catalog membership.
+
+Other providers: Codex (openai, default confirm, also configurable in review), Claude Code (anthropic, review/confirm), and Qwen (local, triage).
 
 **Quota groups.** agy reports quota per model group, not per model, and `/usage` answers without spending inference. Preflight reads it once per run (from Git Bash it needs `MSYS_NO_PATHCONV=1`, or `/usage` becomes a path). A group below the configured floor is marked unavailable, and the cascade picks the next model in the same tier. Two models in one group never count as two budgets.
 
@@ -161,10 +164,10 @@ Guardrails (lessons from running Jules by hand, and from the review of this plan
   "checks": [["pnpm", "lint"], ["pnpm", "typecheck"], ["pnpm", "test"]],
   "author": "claude",
   "tiers": {
-    "triage":  ["agy:gemini-3.8-flash-low", "qwen", "agy:gpt-oss-120b-medium"],
-    "review":  ["agy:gemini-4-argon-high", "claude:sonnet"],
+    "triage":  ["agy:gemini-4-hydrogen-low", "qwen"],
+    "review":  ["agy:gemini-4-carbon-high", "claude:sonnet"],
     "confirm": ["codex", "agy:claude-opus-5-5-high", "claude:opus"],
-    "visual":  ["agy:gemini-4-argon-high"]
+    "visual":  ["agy:gemini-4-carbon-high"]
   },
   "escalate": { "focus": ["money", "auth", "permissions"], "belowConfidence": 0.7 },
   "budget": { "maxCalls": 12, "maxMinutes": 20, "maxCallSeconds": 300, "quotaFloorPercent": 15 },
@@ -184,8 +187,8 @@ Optional per-focus confirmation routes can be added to `escalate`:
   "belowConfidence": 0.7,
   "routes": {
     "money": ["codex", "claude:opus"],
-    "a11y": ["agy:gemini-4-argon-high"],
-    "copy": ["agy:gemini-3.8-flash-high"]
+    "a11y": ["agy:gemini-4-carbon-high"],
+    "copy": ["agy:gemini-4-hydrogen-high"]
   }
 }
 ```

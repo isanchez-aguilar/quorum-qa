@@ -79,6 +79,8 @@ None.
 
 ## How it works
 
+Default tiers: triage `agy:gemini-4-hydrogen-low` → `qwen`; review `agy:gemini-4-carbon-high` → `claude:sonnet`; visual `agy:gemini-4-carbon-high`. Codex can also be configured in review. Run `quorum doctor` to detect retired model ids.
+
 The diff goes to a cheap triage model first; the review tier handles fallbacks and additional passes when needed.
 Every finding is checked by the verifier as soon as it arrives: a finding whose file, line or quote is not in the code is dropped before any further quota is spent on it.
 Only verified BLOCKERs and other escalated findings go to another model family for confirmation, and deduplicated findings become the report.
