@@ -366,6 +366,27 @@ UI-27, UI-28, UI-30, UI-32 and UI-33 are automated for web apps by `runtime.layo
   T1: at each width, the cells of a week share one top edge and there are seven.
 - **Pass:** one row element per week with equal flexible cells, or a real grid.
 
+### UI-38 A label over a photo has a see-through ground
+- **Symptom:** a badge on a product picture reads well on one photo and vanishes
+  on the next, often only in the dark theme.
+- **Cause:** the badge uses a tint token with alpha < 1. The token passed its
+  contrast check against the card, and here the photo is what lies behind it.
+- **Detect:** T0: a translucent fill under text positioned over an image. T1:
+  composite the fill over pure white and pure black, in both themes, and measure
+  the text against both results.
+- **Pass:** 4.5:1 over both extremes, or an opaque ground.
+
+### UI-39 "Today" is the device's day
+- **Symptom:** near midnight, or on a device set to another time zone, a
+  calendar marks the wrong day and a list opens on the wrong date.
+- **Cause:** the screen formats the device clock while the rest of the product
+  uses the account's zone, which often arrives after the first paint.
+- **Detect:** T0: a local-date helper called in a screen of a product that stores
+  a zone. T1: fix the clock at an instant that is a different day in each zone;
+  render with the zone known, and with the zone arriving late.
+- **Pass:** the marked day is the account's. A late zone moves an untouched
+  calendar and never one the person has already moved.
+
 ---
 
 ## J. Verification gaps (not visual, found the same week)
@@ -484,6 +505,33 @@ exist. Each should become a gate.
   green, while on a phone it moved the dates to other weekdays.
 - **Check:** T1: a layout fix is done when the screen is rendered again at the size
   that failed and at a common one. Component tests have no layout engine.
+
+### V-17 The tail of a log was read as the result
+- **Gap:** a visual suite was reported as passed from its last lines, while 20 of
+  its tests had failed further up. The command was piped, so its exit code was
+  the pipe's.
+- **Check:** T0: report the runner's own exit code and its passed and failed
+  counts. A filtered or piped command without them is "not verified".
+
+### V-18 Baselines left stale by a partial run
+- **Gap:** a layout change refreshed the images of the screens it was about. Five
+  screens that share the same part kept old images, and failed in the next,
+  unrelated change.
+- **Check:** T0: from the changed file, list every visual spec that renders it,
+  directly or through a shared part, and run those. Name the ones not run.
+
+### V-19 A cold first visit looks like a flaky test
+- **Gap:** a browser test failed once per fresh server and passed on retry: the
+  first visit compiled the page and outlived the assertion's timeout.
+- **Check:** T1: rerun the test alone on a fresh server before calling it flaky.
+  When only the first visit fails, warm that route in the setup; do not add
+  retries or a longer timeout, which would also hide a real slowdown.
+
+### V-20 Help text describes last month's product
+- **Gap:** guides kept saying that a function was missing from one platform after
+  it had shipped there, and tests pinned those very sentences.
+- **Check:** T0: when a change adds a function, search the help text and its tests
+  for sentences that deny it ("only on", "does not", "use the web").
 
 ---
 
